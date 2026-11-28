@@ -20,7 +20,7 @@ import {
   Columns3,
   MicVocal,
 } from 'lucide-react';
-import { PRESET_SONGS, SongTrack } from '../utils/musicAudioEngine';
+import { PRESET_SONGS, SongTrack, musicAudioEngine } from '../utils/musicAudioEngine';
 
 interface LyricLine {
   timeSec: number | null;
@@ -33,6 +33,175 @@ interface LyricsResult {
   found: boolean;
   synced: boolean;
   lines: LyricLine[];
+}
+
+const clientLyricsCache = new Map<string, Omit<LyricsResult, 'trackId'>>();
+
+function foldTrClient(str: string): string {
+  return str
+    .replace(/İ/g, 'i')
+    .toLowerCase()
+    .replace(/ş/g, 's')
+    .replace(/ı/g, 'i')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[&/\\#,+()$~%.'":*?<>{}\[\]|\-_!]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function stripNoiseClient(str: string): string {
+  return str
+    .replace(/\((?:feat|ft|with|featuring)[^)]*\)/gi, ' ')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\s*-\s*(?:single|album|ep|remastered|radio edit|version).*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function tokenizeClient(str: string): string[] {
+  const folded = foldTrClient(stripNoiseClient(str));
+  if (!folded) return [];
+  const raw = folded.split(' ').filter(Boolean);
+  const filtered = raw.filter(
+    (w) => w.length >= 2 && !['feat', 'ft', 'the', 'and', 've', 'ile', 'official', 'audio', 'video'].includes(w)
+  );
+  return filtered.length > 0 ? filtered : raw;
+}
+
+function parseLrcClient(lrc: string): LyricLine[] {
+  const rawEntries: LyricLine[] = [];
+  const lines = lrc.split(/\r?\n/);
+  const tagRegex = /\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g;
+  for (const rawLine of lines) {
+    const matches = [...rawLine.matchAll(tagRegex)];
+    if (matches.length === 0) continue;
+    const text = rawLine.replace(tagRegex, '').trim();
+    const isSymbolOnly = !text || /^[♪♫•.\-_\s]+$/.test(text);
+    for (const m of matches) {
+      const mins = parseInt(m[1], 10);
+      const secs = parseInt(m[2], 10);
+      const fracRaw = m[3] || '0';
+      const frac = parseInt(fracRaw.padEnd(3, '0').slice(0, 3), 10) / 1000;
+      rawEntries.push({
+        timeSec: mins * 60 + secs + frac,
+        text: isSymbolOnly ? '' : text,
+        isInstrumental: isSymbolOnly,
+      });
+    }
+  }
+  rawEntries.sort((a, b) => (a.timeSec ?? 0) - (b.timeSec ?? 0));
+  const out: LyricLine[] = [];
+  for (const entry of rawEntries) {
+    if (entry.isInstrumental) {
+      if (out.length === 0 || out[out.length - 1].isInstrumental) continue;
+      out.push(entry);
+    } else {
+      out.push(entry);
+    }
+  }
+  while (out.length > 0 && out[out.length - 1].isInstrumental) {
+    out.pop();
+  }
+  return out;
+}
+
+async function fetchLyricsDirectFromLrclib(
+  title: string,
+  artist: string,
+  durationSec: number,
+  signal: AbortSignal
+): Promise<Omit<LyricsResult, 'trackId'>> {
+  const cleanTitle = stripNoiseClient(title);
+  const primaryArtist = artist.split(/[,&]|feat\.?|ft\.?/i)[0]?.trim() || artist.trim();
+  const candidates: any[] = [];
+
+  const tryFetchJson = async (url: string) => {
+    try {
+      const res = await fetch(url, { signal });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  };
+
+  const exactUrl = `https://lrclib.net/api/get?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(primaryArtist)}${
+    durationSec > 0 ? `&duration=${Math.round(durationSec)}` : ''
+  }`;
+  const exact = await tryFetchJson(exactUrl);
+  if (exact && !exact.statusCode) candidates.push(exact);
+
+  const hasSynced = candidates.some(
+    (c) => typeof c?.syncedLyrics === 'string' && c.syncedLyrics.trim().length > 20
+  );
+  if (!hasSynced) {
+    const list = await tryFetchJson(
+      `https://lrclib.net/api/search?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(primaryArtist)}`
+    );
+    if (Array.isArray(list)) candidates.push(...list.slice(0, 8));
+  }
+  if (candidates.length === 0) {
+    const broad = await tryFetchJson(
+      `https://lrclib.net/api/search?q=${encodeURIComponent(`${cleanTitle} ${primaryArtist}`.trim())}`
+    );
+    if (Array.isArray(broad)) candidates.push(...broad.slice(0, 8));
+  }
+
+  const titleTokens = tokenizeClient(cleanTitle);
+  const artistTokens = tokenizeClient(artist);
+  let bestItem: any = null;
+  let bestScore = -Infinity;
+
+  for (const item of candidates) {
+    if (!item || item.instrumental) continue;
+    const itemHasSynced = typeof item.syncedLyrics === 'string' && item.syncedLyrics.trim().length > 20;
+    const itemHasPlain = typeof item.plainLyrics === 'string' && item.plainLyrics.trim().length > 20;
+    if (!itemHasSynced && !itemHasPlain) continue;
+
+    const itemTrack = foldTrClient(stripNoiseClient(item.trackName || item.name || ''));
+    const itemArtist = foldTrClient(item.artistName || '');
+    if (titleTokens.length > 0) {
+      const matchedT = titleTokens.filter((t) => itemTrack.includes(t)).length;
+      if (matchedT / titleTokens.length < 0.6) continue;
+    }
+    if (artistTokens.length > 0) {
+      const matchedA = artistTokens.filter((a) => itemArtist.includes(a)).length;
+      if (matchedA === 0) continue;
+    }
+
+    let sc = itemHasSynced ? 60 : 20;
+    if (durationSec > 0 && typeof item.duration === 'number' && item.duration > 0) {
+      const diff = Math.abs(item.duration - durationSec);
+      if (diff <= 4) sc += 25;
+      else if (diff <= 12) sc += 10;
+      else if (diff > 35) sc -= 25;
+    }
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestItem = item;
+    }
+  }
+
+  if (bestItem && bestScore > 0) {
+    if (typeof bestItem.syncedLyrics === 'string' && bestItem.syncedLyrics.trim()) {
+      const parsed = parseLrcClient(bestItem.syncedLyrics);
+      if (parsed.length >= 3) return { found: true, synced: true, lines: parsed };
+    }
+    if (typeof bestItem.plainLyrics === 'string' && bestItem.plainLyrics.trim()) {
+      const parsedPlain = bestItem.plainLyrics
+        .split(/\r?\n/)
+        .map((l: string) => l.trim())
+        .filter((l: string) => l.length > 0 && !l.startsWith('['))
+        .map((text: string) => ({ timeSec: null, text }));
+      if (parsedPlain.length >= 3) return { found: true, synced: false, lines: parsedPlain };
+    }
+  }
+  return { found: false, synced: false, lines: [] };
 }
 
 type FullscreenView = 'turntable' | 'crate3d' | 'search';
@@ -116,8 +285,6 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
   const [isSingActive, setIsSingActive] = useState<boolean>(false);
   const [singTime, setSingTime] = useState<number>(currentTime);
   const singTimeRef = useRef<number>(currentTime);
-  const currentTimeRef = useRef<number>(currentTime);
-  currentTimeRef.current = currentTime;
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
   const lyricLineRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const userScrollingLyricsUntilRef = useRef<number>(0);
@@ -181,53 +348,79 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
     }
   }, [isOpen]);
 
-  // Automatic background lyrics lookup when fullscreen is open; hides Sing completely if not found
+  // Automatic background lyrics lookup when fullscreen is open; works on both AI Studio server & Vercel
   useEffect(() => {
     if (!isOpen || !activeTrack?.name) return;
 
     let cancelled = false;
     const controller = new AbortController();
     const targetTrackId = activeTrack.id;
+    const cacheKey = foldTrClient(`${stripNoiseClient(activeTrack.name)}::${activeTrack.artist || ''}`);
+
+    const cached = clientLyricsCache.get(cacheKey);
+    if (cached) {
+      setLyricsData({ trackId: targetTrackId, ...cached });
+      if (!cached.found) setIsSingActive(false);
+      return;
+    }
 
     setLyricsData((prev) => (prev?.trackId === targetTrackId ? prev : null));
 
+    const durationArg = Math.round(activeTrack.durationSec || duration || 0);
     const params = new URLSearchParams({
       title: activeTrack.name,
       artist: activeTrack.artist || '',
-      duration: String(Math.round(activeTrack.durationSec || duration || 0)),
+      duration: String(durationArg),
     });
 
-    fetch(`/api/lyrics?${params.toString()}`, { signal: controller.signal })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (cancelled) return;
-        if (data && data.found && Array.isArray(data.lines) && data.lines.length > 0) {
-          setLyricsData({
-            trackId: targetTrackId,
-            found: true,
-            synced: Boolean(data.synced),
-            lines: data.lines,
-          });
-        } else {
-          setLyricsData({
-            trackId: targetTrackId,
-            found: false,
-            synced: false,
-            lines: [],
-          });
-          setIsSingActive(false);
+    const loadLyrics = async () => {
+      let resolved: Omit<LyricsResult, 'trackId'> | null = null;
+
+      try {
+        const res = await fetch(`/api/lyrics?${params.toString()}`, { signal: controller.signal });
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          const data = await res.json();
+          if (data && typeof data.found === 'boolean') {
+            resolved = {
+              found: Boolean(data.found && Array.isArray(data.lines) && data.lines.length > 0),
+              synced: Boolean(data.synced),
+              lines: Array.isArray(data.lines) ? data.lines : [],
+            };
+          }
         }
-      })
-      .catch((err) => {
-        if (cancelled || err?.name === 'AbortError') return;
-        setLyricsData({
-          trackId: targetTrackId,
-          found: false,
-          synced: false,
-          lines: [],
-        });
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+
+      // Direct CORS LRCLIB fallback if serverless endpoint unavailable or returned non-JSON
+      if (!resolved) {
+        try {
+          resolved = await fetchLyricsDirectFromLrclib(
+            activeTrack.name,
+            activeTrack.artist || '',
+            durationArg,
+            controller.signal
+          );
+        } catch (err: any) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+
+      if (cancelled) return;
+      const finalPayload: Omit<LyricsResult, 'trackId'> = resolved || {
+        found: false,
+        synced: false,
+        lines: [],
+      };
+      clientLyricsCache.set(cacheKey, finalPayload);
+      setLyricsData({ trackId: targetTrackId, ...finalPayload });
+      if (!finalPayload.found) {
         setIsSingActive(false);
-      });
+      }
+    };
+
+    loadLyrics();
 
     return () => {
       cancelled = true;
@@ -235,15 +428,10 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
     };
   }, [isOpen, activeTrack.id, activeTrack.name, activeTrack.artist]);
 
-  // Sync singTime to audio currentTime and smoothly interpolate at 60fps when Sing is active
+  // Reset lyric refs on track change
   useEffect(() => {
     lyricLineRefs.current = [];
   }, [activeTrack.id]);
-
-  useEffect(() => {
-    singTimeRef.current = currentTime;
-    setSingTime(currentTime);
-  }, [currentTime, activeTrack.id]);
 
   const hasLyrics = Boolean(
     lyricsData &&
@@ -253,34 +441,43 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
   );
   const showSingStage = view === 'turntable' && isSingActive && hasLyrics;
 
+  // Keep singTime synced immediately when paused, seeking, or switching tracks
+  useEffect(() => {
+    if (!isPlaying || !showSingStage) {
+      singTimeRef.current = currentTime;
+      setSingTime(currentTime);
+    }
+  }, [currentTime, activeTrack.id, isPlaying, showSingStage]);
+
+  // True 60fps direct hardware/player clock loop when Sing is playing (zero 500ms polling lag)
   useEffect(() => {
     if (!isOpen || !showSingStage || !isPlaying) return;
     let rafId = 0;
-    let lastNow = performance.now();
 
-    const step = (now: number) => {
-      const dt = Math.min(0.05, (now - lastNow) / 1000);
-      lastNow = now;
-      // Do not run ahead while YouTube is still buffering at 0:00, and keep drift bounded to reported playback time
-      if (currentTimeRef.current > 0.05) {
-        const maxAllowed = currentTimeRef.current + 0.35;
-        singTimeRef.current = Math.min(duration || 9999, maxAllowed, singTimeRef.current + dt);
-      } else {
-        singTimeRef.current = currentTimeRef.current;
-      }
-      setSingTime(singTimeRef.current);
+    const step = () => {
+      const precise = musicAudioEngine.getPreciseCurrentTime();
+      singTimeRef.current = precise;
+      setSingTime(precise);
       rafId = window.requestAnimationFrame(step);
     };
 
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isOpen, showSingStage, isPlaying, duration]);
+  }, [isOpen, showSingStage, isPlaying]);
+
+  // Compensate YouTube iframe telemetry + perceptual visual latency only while audio is actively playing
+  const effectiveSingTime = useMemo(() => {
+    if (isPlaying && singTime > 0.08) {
+      return singTime + 0.24;
+    }
+    return singTime;
+  }, [singTime, isPlaying]);
 
   const activeLyricIndex = useMemo(() => {
     if (!hasLyrics || !lyricsData) return -1;
     const lines = lyricsData.lines;
     if (lyricsData.synced) {
-      const t = singTime;
+      const t = effectiveSingTime;
       let idx = -1;
       for (let i = 0; i < lines.length; i++) {
         const lineTime = lines[i].timeSec;
@@ -293,9 +490,9 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
       return idx;
     }
     if (duration <= 0) return 0;
-    const ratio = Math.max(0, Math.min(0.999, singTime / duration));
+    const ratio = Math.max(0, Math.min(0.999, effectiveSingTime / duration));
     return Math.floor(ratio * lines.length);
-  }, [hasLyrics, lyricsData, singTime, duration]);
+  }, [hasLyrics, lyricsData, effectiveSingTime, duration]);
 
   // Auto-scroll active karaoke line into focus
   useEffect(() => {
@@ -901,6 +1098,8 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
                                   onClick={() => {
                                     if (line.timeSec !== null) {
                                       userScrollingLyricsUntilRef.current = 0;
+                                      singTimeRef.current = line.timeSec;
+                                      setSingTime(line.timeSec);
                                       onSeek(line.timeSec);
                                     }
                                   }}
@@ -933,14 +1132,22 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
                                 ? lyricsData.lines[i + 1].timeSec ?? (line.timeSec ?? 0) + 4
                                 : (line.timeSec ?? 0) + 4;
                             const lineStart = line.timeSec ?? 0;
-                            const lineDuration = Math.max(0.8, Math.min(8, nextLineTime - lineStart));
+                            const words = line.text.split(' ');
+                            const gapToNext = Math.max(0.6, nextLineTime - lineStart);
+                            const naturalSpeechDur = Math.max(
+                              0.95,
+                              Math.min(4.8, words.length * 0.33 + 0.3)
+                            );
+                            const lineDuration =
+                              gapToNext > naturalSpeechDur * 1.45
+                                ? naturalSpeechDur
+                                : Math.max(0.75, gapToNext * 0.92);
                             const lineProgress = isCurrent
-                              ? Math.max(0, Math.min(1, (singTime - lineStart) / lineDuration))
+                              ? Math.max(0, Math.min(1, (effectiveSingTime - lineStart) / lineDuration))
                               : isPast
                               ? 1
                               : 0;
 
-                            const words = line.text.split(' ');
                             const totalChars = Math.max(1, words.reduce((acc, w) => acc + w.length, 0));
                             let consumedChars = 0;
 
@@ -954,10 +1161,12 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
                                 onClick={() => {
                                   if (line.timeSec !== null) {
                                     userScrollingLyricsUntilRef.current = 0;
+                                    singTimeRef.current = line.timeSec;
+                                    setSingTime(line.timeSec);
                                     onSeek(line.timeSec);
                                   }
                                 }}
-                                className={`text-left transition-all duration-300 focus:outline-none ${
+                                className={`text-left transition-[color,opacity] duration-75 ease-out focus:outline-none ${
                                   line.timeSec !== null ? 'cursor-pointer' : 'cursor-default'
                                 } ${
                                   isCurrent

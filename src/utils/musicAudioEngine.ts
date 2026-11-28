@@ -136,6 +136,8 @@ class HiddenMusicAudioEngine {
   private isPausedByUser: boolean = false;
   private expectedVideoId: string | null = null;
   private trackLoadStartedAt: number = 0;
+  private lastClockTime: number = 0;
+  private lastClockPerfMs: number = 0;
   private resolvedVideoCache: Map<string, { videoId: string | null; audioUrl?: string | null }> = new Map();
 
   // HTML5 Fallback Audio player
@@ -312,6 +314,13 @@ class HiddenMusicAudioEngine {
               this.activeEngine = 'youtube';
               this.isLoadingTrack = false;
               this.isPlaying = true;
+              const ytTimeNow = this.player?.getCurrentTime?.();
+              if (typeof ytTimeNow === 'number' && !isNaN(ytTimeNow) && ytTimeNow >= 0) {
+                this.currentTime = ytTimeNow;
+                this.recordClockSample(ytTimeNow);
+              } else {
+                this.recordClockSample(this.currentTime);
+              }
               const ytDuration = this.player?.getDuration?.();
               if (typeof ytDuration === 'number' && !isNaN(ytDuration) && ytDuration > 0) {
                 this.duration = ytDuration;
@@ -662,6 +671,8 @@ class HiddenMusicAudioEngine {
     this.prevTrack = this.currentTrack;
     this.currentTrack = track;
     this.currentTime = 0;
+    this.lastClockTime = 0;
+    this.lastClockPerfMs = 0;
     this.duration = track.durationSec || 180;
     this.isPausedByUser = false;
     this.isLoadingTrack = true;
@@ -810,6 +821,7 @@ class HiddenMusicAudioEngine {
       recordImplicitSignal(this.currentTrack, 'rewind');
     }
     this.currentTime = clamped;
+    this.recordClockSample(clamped);
 
     if (this.activeEngine === 'youtube' && this.player && this.player.seekTo && !this.isLoadingTrack) {
       try {
@@ -876,6 +888,38 @@ class HiddenMusicAudioEngine {
     this.emit();
   }
 
+  private recordClockSample(timeSec: number) {
+    this.lastClockTime = timeSec;
+    this.lastClockPerfMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }
+
+  public getPreciseCurrentTime(): number {
+    if (!this.isPlaying || this.isLoadingTrack) {
+      return this.currentTime;
+    }
+    if (this.activeEngine === 'html5' && this.html5Audio) {
+      return this.html5Audio.currentTime || this.currentTime;
+    }
+    if (this.activeEngine === 'youtube' && this.player?.getCurrentTime) {
+      const state = this.player?.getPlayerState?.();
+      if (state !== 1) return this.currentTime;
+      try {
+        const ytTime = this.player.getCurrentTime();
+        if (typeof ytTime === 'number' && !isNaN(ytTime) && ytTime >= 0) {
+          const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          if (Math.abs(ytTime - this.lastClockTime) > 0.005 || this.lastClockPerfMs === 0) {
+            this.lastClockTime = ytTime;
+            this.lastClockPerfMs = now;
+            return ytTime;
+          }
+          const deltaSec = Math.max(0, Math.min(0.4, (now - this.lastClockPerfMs) / 1000));
+          return Math.min(this.duration || 9999, this.lastClockTime + deltaSec);
+        }
+      } catch {}
+    }
+    return this.currentTime;
+  }
+
   private startProgressTracker() {
     this.stopProgressTracker();
     this.progressInterval = window.setInterval(() => {
@@ -895,6 +939,9 @@ class HiddenMusicAudioEngine {
           const d = this.player.getDuration();
           if (typeof t === 'number' && !isNaN(t) && t >= 0) {
             this.currentTime = t;
+            if (Math.abs(t - this.lastClockTime) > 0.005 || this.lastClockPerfMs === 0) {
+              this.recordClockSample(t);
+            }
           }
           if (typeof d === 'number' && !isNaN(d) && d > 0) {
             this.duration = d;
@@ -902,6 +949,7 @@ class HiddenMusicAudioEngine {
         } catch {}
       } else if (this.activeEngine === 'html5' && this.html5Audio) {
         this.currentTime = this.html5Audio.currentTime;
+        this.recordClockSample(this.currentTime);
         if (this.html5Audio.duration && !isNaN(this.html5Audio.duration)) {
           this.duration = this.html5Audio.duration;
         }
@@ -917,7 +965,7 @@ class HiddenMusicAudioEngine {
       } else {
         this.emit();
       }
-    }, 500);
+    }, 100);
   }
 
   private stopProgressTracker() {
