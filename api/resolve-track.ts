@@ -18,9 +18,9 @@ const seedTracks: Record<string, ResolvedTrack> = {
   'manifest ajda pekkan hileli': { videoId: 'xl9mZmjLor8' },
 
   // Ajda Pekkan
-  'ajda pekkan arada sirada': { videoId: '5Vc6tvr9aRg' },
-  'arada sirada ajda pekkan': { videoId: '5Vc6tvr9aRg' },
-  'arada sirada': { videoId: '5Vc6tvr9aRg' },
+  'ajda pekkan arada sirada': { videoId: 'chZHq2wUwOU' },
+  'arada sirada ajda pekkan': { videoId: 'chZHq2wUwOU' },
+  'arada sirada': { videoId: 'chZHq2wUwOU' },
   'ajda pekkan yakar gecerim': { videoId: 'Xpp_y2Os5Co' },
   'yakar gecerim ajda pekkan': { videoId: 'Xpp_y2Os5Co' },
   'yakar gecerim': { videoId: 'Xpp_y2Os5Co' },
@@ -30,10 +30,10 @@ const seedTracks: Record<string, ResolvedTrack> = {
   'resim ajda pekkan': { videoId: '6uCsExNeu88' },
 
   // Manifest
-  'manifest tralala': { videoId: '0rW7Fbm4S7g' },
-  'tralala manifest': { videoId: '0rW7Fbm4S7g' },
-  'toz pembe manifest': { videoId: '0pg0raFMNIU' },
-  'manifest toz pembe': { videoId: '0pg0raFMNIU' },
+  'manifest tralala': { videoId: '501_AIycOw4' },
+  'tralala manifest': { videoId: '501_AIycOw4' },
+  'toz pembe manifest': { videoId: 'dJLat7mJm58' },
+  'manifest toz pembe': { videoId: 'dJLat7mJm58' },
 
   // Popular Turkish & Global hits
   'askin olayim simge': { videoId: 'VREnTCTeS4k' },
@@ -51,12 +51,12 @@ const seedTracks: Record<string, ResolvedTrack> = {
   'simarik tarkan': { videoId: 'cpp69ghR1IM' },
   'ezhel geceler': { videoId: 'XokJGO8ALVs' },
   'geceler ezhel': { videoId: 'XokJGO8ALVs' },
-  'birds of a feather billie eilish': { videoId: 'V9PVRfjEBTI' },
-  'billie eilish birds of a feather': { videoId: 'V9PVRfjEBTI' },
-  'runaway aurora': { videoId: 'd_HlPboLRL8' },
-  'aurora runaway': { videoId: 'd_HlPboLRL8' },
-  'as it was harry styles': { videoId: 'H5v3kku4y6Q' },
-  'harry styles as it was': { videoId: 'H5v3kku4y6Q' },
+  'birds of a feather billie eilish': { videoId: 'd5gf9dXbPi0' },
+  'billie eilish birds of a feather': { videoId: 'd5gf9dXbPi0' },
+  'runaway aurora': { videoId: 'mSIQ70Lfs-g' },
+  'aurora runaway': { videoId: 'mSIQ70Lfs-g' },
+  'as it was harry styles': { videoId: 'V1Z586zoeeE' },
+  'harry styles as it was': { videoId: 'V1Z586zoeeE' },
   'taylor swift cruel summer': { videoId: 'ic8j13piAhQ' },
   'cruel summer taylor swift': { videoId: 'ic8j13piAhQ' },
   'the weeknd blinding lights': { videoId: 'fHI8X4OXluQ' },
@@ -206,7 +206,8 @@ function scoreYouTubeCandidate(
   candidate: YouTubeCandidate,
   targetTitle: string,
   targetArtist: string,
-  rawQuery: string
+  rawQuery: string,
+  targetDurationSec: number = 0
 ): number {
   const candTitle = foldTurkish(candidate.title);
   const candChannel = foldTurkish(candidate.channel);
@@ -246,17 +247,38 @@ function scoreYouTubeCandidate(
     if (channelArtistMatch) score += 16;
   }
 
-  if (
+  let durDiff = 0;
+  if (targetDurationSec > 30 && candidate.lengthSec > 0) {
+    durDiff = Math.abs(candidate.lengthSec - targetDurationSec);
+    if (durDiff <= 3) score += 42;
+    else if (durDiff <= 6) score += 22;
+    else if (durDiff <= 10) score += 4;
+    else if (durDiff <= 20) score -= 34;
+    else score -= 75;
+  }
+
+  const isAudioMaster =
     candTitle.includes('official audio') ||
     candTitle.includes('(audio)') ||
     candChannel.includes('topic') ||
+    candTitle.includes('official lyric') ||
     candTitle.includes('lyrics') ||
-    candTitle.includes('sarki sozleri')
-  ) {
-    score += 18;
-  } else if (
+    candTitle.includes('sarki sozleri');
+
+  const isMusicVideo =
     candTitle.includes('official music video') ||
-    candTitle.includes('official video') ||
+    candTitle.includes('music video') ||
+    candTitle.includes('official video');
+
+  if (isAudioMaster) {
+    score += 26;
+  } else if (isMusicVideo) {
+    if (targetDurationSec > 30 && durDiff > 4) {
+      score -= 18;
+    } else if (targetDurationSec === 0) {
+      score -= 10;
+    }
+  } else if (
     candChannel.includes('vevo') ||
     candChannel.includes('netd muzik') ||
     candChannel.includes('dmc')
@@ -296,11 +318,7 @@ function scoreYouTubeCandidate(
   return score;
 }
 
-function searchYouTubeQuery(
-  query: string,
-  targetTitle: string,
-  targetArtist: string
-): Promise<string | null> {
+function fetchYouTubeSearchCandidates(query: string): Promise<YouTubeCandidate[]> {
   return new Promise((resolve) => {
     const req = https.get(
       `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
@@ -318,36 +336,41 @@ function searchYouTubeQuery(
         res.on('end', () => {
           const initialData = extractYtInitialData(html);
           if (!initialData) {
-            resolve(null);
+            resolve([]);
             return;
           }
-          const candidates = collectYouTubeCandidates(initialData);
-          if (candidates.length === 0) {
-            resolve(null);
-            return;
-          }
-
-          let bestId: string | null = null;
-          let bestScore = -Infinity;
-          for (const cand of candidates.slice(0, 14)) {
-            const sc = scoreYouTubeCandidate(cand, targetTitle, targetArtist, query);
-            if (sc > bestScore) {
-              bestScore = sc;
-              bestId = cand.videoId;
-            }
-          }
-
-          resolve(bestScore >= 25 ? bestId : null);
+          resolve(collectYouTubeCandidates(initialData));
         });
       }
     );
 
-    req.on('error', () => resolve(null));
+    req.on('error', () => resolve([]));
     req.setTimeout(5000, () => {
       req.destroy();
-      resolve(null);
+      resolve([]);
     });
   });
+}
+
+async function searchYouTubeQuery(
+  query: string,
+  targetTitle: string,
+  targetArtist: string,
+  targetDurationSec: number = 0
+): Promise<string | null> {
+  const candidates = await fetchYouTubeSearchCandidates(query);
+  if (candidates.length === 0) return null;
+
+  let bestId: string | null = null;
+  let bestScore = -Infinity;
+  for (const cand of candidates.slice(0, 14)) {
+    const sc = scoreYouTubeCandidate(cand, targetTitle, targetArtist, query, targetDurationSec);
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestId = cand.videoId;
+    }
+  }
+  return bestScore >= 25 ? bestId : null;
 }
 
 function fetchItunesFromCountry(query: string, country: string): Promise<any[]> {
@@ -423,12 +446,13 @@ async function fetchItunesAudio(
 async function resolveTrack(
   query: string,
   title: string = '',
-  artist: string = ''
+  artist: string = '',
+  durationSec: number = 0
 ): Promise<ResolvedTrack> {
   const cleanTitle = stripTrackNoise(title);
   const cleanArtist = artist.trim();
   const primaryQuery = cleanTitle && cleanArtist ? `${cleanTitle} ${cleanArtist}` : query;
-  const cacheKey = foldTurkish(`${primaryQuery}::${cleanTitle}::${cleanArtist}`);
+  const cacheKey = foldTurkish(`${primaryQuery}::${cleanTitle}::${cleanArtist}::${Math.round(durationSec || 0)}`);
   const seedKey = foldTurkish(primaryQuery);
   const rawSeedKey = foldTurkish(query);
 
@@ -442,12 +466,35 @@ async function resolveTrack(
     return seedTracks[rawSeedKey];
   }
 
-  let videoId = await searchYouTubeQuery(primaryQuery, cleanTitle || query, cleanArtist);
-  if (!videoId) {
-    videoId = await searchYouTubeQuery(`${primaryQuery} official audio`, cleanTitle || query, cleanArtist);
+  const [audioCandidates, generalCandidates] = await Promise.all([
+    fetchYouTubeSearchCandidates(`${primaryQuery} official audio`),
+    fetchYouTubeSearchCandidates(primaryQuery),
+  ]);
+
+  const seenIds = new Set<string>();
+  const combined: YouTubeCandidate[] = [];
+  for (const c of [...audioCandidates.slice(0, 12), ...generalCandidates.slice(0, 12)]) {
+    if (!seenIds.has(c.videoId)) {
+      seenIds.add(c.videoId);
+      combined.push(c);
+    }
   }
+
+  let videoId: string | null = null;
+  let bestScore = -Infinity;
+  for (const cand of combined) {
+    const sc = scoreYouTubeCandidate(cand, cleanTitle || query, cleanArtist, primaryQuery, durationSec);
+    if (sc > bestScore) {
+      bestScore = sc;
+      videoId = cand.videoId;
+    }
+  }
+  if (bestScore < 25) {
+    videoId = null;
+  }
+
   if (!videoId && cleanTitle && cleanArtist && primaryQuery !== query) {
-    videoId = await searchYouTubeQuery(query, cleanTitle, cleanArtist);
+    videoId = await searchYouTubeQuery(query, cleanTitle, cleanArtist, durationSec);
   }
 
   let audioUrl: string | null = null;
@@ -476,12 +523,13 @@ export default async function handler(req: any, res: any) {
   const q = typeof req.query?.q === 'string' ? req.query.q.trim() : '';
   const title = typeof req.query?.title === 'string' ? req.query.title.trim() : '';
   const artist = typeof req.query?.artist === 'string' ? req.query.artist.trim() : '';
+  const durationSec = Number(req.query?.duration) || 0;
   if (!q && !title) {
     return res.status(400).json({ error: 'Query required' });
   }
 
   try {
-    const result = await resolveTrack(q || `${title} ${artist}`.trim(), title, artist);
+    const result = await resolveTrack(q || `${title} ${artist}`.trim(), title, artist, durationSec);
     return res.status(200).json(result);
   } catch {
     return res.status(200).json({ videoId: null, audioUrl: null });

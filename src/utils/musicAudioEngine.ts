@@ -53,6 +53,12 @@ const KNOWN_INVALID_YOUTUBE_IDS = new Set([
   'yDq1nB5y2G4',
   'U2hF6y1V0nE',
   'kXKhNI4DLHM',
+  '5Vc6tvr9aRg',
+  '0rW7Fbm4S7g',
+  '0pg0raFMNIU',
+  'V9PVRfjEBTI',
+  'd_HlPboLRL8',
+  'H5v3kku4y6Q',
 ]);
 
 // In-browser instant dictionary for popular artists & hits (0ms lookup, Turkish-normalized keys)
@@ -66,8 +72,8 @@ const CLIENT_TRACK_CATALOG: Record<string, string> = {
   'manifest ajda pekkan hileli': 'xl9mZmjLor8',
 
   // Ajda Pekkan
-  'ajda pekkan arada sirada': '5Vc6tvr9aRg',
-  'arada sirada ajda pekkan': '5Vc6tvr9aRg',
+  'ajda pekkan arada sirada': 'chZHq2wUwOU',
+  'arada sirada ajda pekkan': 'chZHq2wUwOU',
   'ajda pekkan yakar gecerim': 'Xpp_y2Os5Co',
   'yakar gecerim ajda pekkan': 'Xpp_y2Os5Co',
   'ajda pekkan o benim dunyam': 'aAPuhE7G58E',
@@ -76,10 +82,10 @@ const CLIENT_TRACK_CATALOG: Record<string, string> = {
   'resim ajda pekkan': '6uCsExNeu88',
 
   // Manifest
-  'manifest tralala': '0rW7Fbm4S7g',
-  'tralala manifest': '0rW7Fbm4S7g',
-  'toz pembe manifest': '0pg0raFMNIU',
-  'manifest toz pembe': '0pg0raFMNIU',
+  'manifest tralala': '501_AIycOw4',
+  'tralala manifest': '501_AIycOw4',
+  'toz pembe manifest': 'dJLat7mJm58',
+  'manifest toz pembe': 'dJLat7mJm58',
 
   // Popular Turkish & Global hits
   'askin olayim simge': 'VREnTCTeS4k',
@@ -98,12 +104,12 @@ const CLIENT_TRACK_CATALOG: Record<string, string> = {
   'simarik tarkan': 'cpp69ghR1IM',
   'ezhel geceler': 'XokJGO8ALVs',
   'geceler ezhel': 'XokJGO8ALVs',
-  'birds of a feather billie eilish': 'V9PVRfjEBTI',
-  'billie eilish birds of a feather': 'V9PVRfjEBTI',
-  'runaway aurora': 'd_HlPboLRL8',
-  'aurora runaway': 'd_HlPboLRL8',
-  'as it was harry styles': 'H5v3kku4y6Q',
-  'harry styles as it was': 'H5v3kku4y6Q',
+  'birds of a feather billie eilish': 'd5gf9dXbPi0',
+  'billie eilish birds of a feather': 'd5gf9dXbPi0',
+  'runaway aurora': 'mSIQ70Lfs-g',
+  'aurora runaway': 'mSIQ70Lfs-g',
+  'as it was harry styles': 'V1Z586zoeeE',
+  'harry styles as it was': 'V1Z586zoeeE',
   'taylor swift cruel summer': 'ic8j13piAhQ',
   'cruel summer taylor swift': 'ic8j13piAhQ',
   'the weeknd blinding lights': 'fHI8X4OXluQ',
@@ -707,6 +713,7 @@ class HiddenMusicAudioEngine {
           q: query,
           title: track.name,
           artist: track.artist,
+          duration: String(Math.round(track.durationSec || 0)),
         });
         const res = await fetch(`/api/resolve-track?${params.toString()}`);
         if (sessionId !== this.playSessionId || this.isPausedByUser) return;

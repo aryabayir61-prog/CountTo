@@ -24,6 +24,7 @@ import {
 import { musicAudioEngine, PRESET_SONGS, SongTrack } from '../utils/musicAudioEngine';
 import { extractAlbumColors } from '../utils/colorExtractor';
 import { FullscreenTurntableModal } from './FullscreenTurntableModal';
+import { musicPipService } from '../utils/musicPipService';
 import { 
   generatePersonalized5Recommendations, 
   generateCoListeningRecommendations, 
@@ -109,6 +110,7 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
         e.preventDefault();
         // Instantly kill/pause music so not a single decibel leaks!
         musicAudioEngine.pause();
+        musicPipService.exitPictureInPicture();
         setIsFullscreen(false);
         setIsSchoolBlocked(true);
         setIsOpen((prev) => !prev);
@@ -337,6 +339,7 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
     }
     setHoveredTrack(null);
     recordImplicitSignal(track, 'play_select');
+    musicPipService.notifyUserPlaybackGesture();
     musicAudioEngine.play(track);
     setViewMode('player');
     clearTimer();
@@ -350,18 +353,21 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
   const handleTogglePlayPause = (e: React.MouseEvent) => {
     e.stopPropagation();
     clearTimer();
+    musicPipService.notifyUserPlaybackGesture();
     musicAudioEngine.togglePlayPause();
   };
 
   const handleNext = (e: React.MouseEvent) => {
     e.stopPropagation();
     clearTimer();
+    musicPipService.notifyUserPlaybackGesture();
     musicAudioEngine.next();
   };
 
   const handlePrevious = (e: React.MouseEvent) => {
     e.stopPropagation();
     clearTimer();
+    musicPipService.notifyUserPlaybackGesture();
     musicAudioEngine.previous();
   };
 
@@ -435,6 +441,16 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
     extractedColors ||
     activeTrack.colors ||
     ['#dc2626', '#e11d48'];
+
+  useEffect(() => {
+    musicPipService.updateState({
+      track: activeTrack,
+      colors: activeColors,
+      isPlaying,
+      duration,
+      isSchoolBlocked,
+    });
+  }, [activeTrack, activeColors, isPlaying, duration, isSchoolBlocked]);
 
   const fullscreenCrateTracks = useMemo(() => {
     const trimmed = searchQuery.trim();
@@ -1156,14 +1172,17 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
       isRepeat={isRepeat}
       onTogglePlayPause={() => {
         clearTimer();
+        musicPipService.notifyUserPlaybackGesture();
         musicAudioEngine.togglePlayPause();
       }}
       onNext={() => {
         clearTimer();
+        musicPipService.notifyUserPlaybackGesture();
         musicAudioEngine.next();
       }}
       onPrevious={() => {
         clearTimer();
+        musicPipService.notifyUserPlaybackGesture();
         musicAudioEngine.previous();
       }}
       onToggleShuffle={() => {

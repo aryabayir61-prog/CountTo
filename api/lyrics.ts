@@ -142,8 +142,7 @@ function scoreLyricsCandidate(
 ): number {
   if (!item || item.instrumental) return -100;
   const hasSynced = typeof item.syncedLyrics === 'string' && item.syncedLyrics.trim().length > 20;
-  const hasPlain = typeof item.plainLyrics === 'string' && item.plainLyrics.trim().length > 20;
-  if (!hasSynced && !hasPlain) return -100;
+  if (!hasSynced) return -100;
 
   const itemTrack = foldTurkish(stripTrackNoise(item.trackName || item.name || ''));
   const itemArtist = foldTurkish(item.artistName || '');
@@ -152,21 +151,21 @@ function scoreLyricsCandidate(
 
   if (titleTokens.length > 0) {
     const matchedTitle = titleTokens.filter((t) => itemTrack.includes(t)).length;
-    if (matchedTitle / titleTokens.length < 0.6) return -100;
+    if (matchedTitle / titleTokens.length < 0.65) return -100;
   }
   if (artistTokens.length > 0) {
     const matchedArtist = artistTokens.filter((a) => itemArtist.includes(a)).length;
     if (matchedArtist === 0) return -100;
   }
 
-  let score = hasSynced ? 60 : 20;
-  if (durationSec > 0 && typeof item.duration === 'number' && item.duration > 0) {
+  if (durationSec > 0) {
+    if (typeof item.duration !== 'number' || item.duration <= 0) return -100;
     const diff = Math.abs(item.duration - durationSec);
-    if (diff <= 4) score += 25;
-    else if (diff <= 12) score += 10;
-    else if (diff > 35) score -= 25;
+    if (diff > 5) return -100;
+    return 100 - diff * 10;
   }
-  return score;
+
+  return 60;
 }
 
 async function resolveTrackLyrics(
@@ -176,37 +175,36 @@ async function resolveTrackLyrics(
 ): Promise<LyricsResponsePayload> {
   const cleanTitle = stripTrackNoise(title);
   const primaryArtist = artist.split(/[,&]|feat\.?|ft\.?/i)[0]?.trim() || artist.trim();
-  const cacheKey = foldTurkish(`${cleanTitle}::${artist}`);
+  const cacheKey = foldTurkish(`${cleanTitle}::${artist}::${Math.round(durationSec || 0)}`);
   if (lyricsCache.has(cacheKey)) {
     return lyricsCache.get(cacheKey)!;
   }
 
   const candidates: any[] = [];
 
-  const exactUrl = `https://lrclib.net/api/get?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(primaryArtist)}${
-    durationSec > 0 ? `&duration=${Math.round(durationSec)}` : ''
-  }`;
-  const exact = await fetchJsonHttps(exactUrl);
+  const [exact, list] = await Promise.all([
+    fetchJsonHttps(
+      `https://lrclib.net/api/get?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(primaryArtist)}${
+        durationSec > 0 ? `&duration=${Math.round(durationSec)}` : ''
+      }`
+    ),
+    fetchJsonHttps(
+      `https://lrclib.net/api/search?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(primaryArtist)}`
+    ),
+  ]);
+
   if (exact && !exact.statusCode) {
     candidates.push(exact);
   }
-
-  const hasSyncedHit = candidates.some(
-    (c) => typeof c?.syncedLyrics === 'string' && c.syncedLyrics.trim().length > 20
-  );
-  if (!hasSyncedHit) {
-    const searchUrl = `https://lrclib.net/api/search?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(primaryArtist)}`;
-    const list = await fetchJsonHttps(searchUrl);
-    if (Array.isArray(list)) {
-      candidates.push(...list.slice(0, 8));
-    }
+  if (Array.isArray(list)) {
+    candidates.push(...list.slice(0, 12));
   }
 
   if (candidates.length === 0) {
     const broadUrl = `https://lrclib.net/api/search?q=${encodeURIComponent(`${cleanTitle} ${primaryArtist}`.trim())}`;
     const broadList = await fetchJsonHttps(broadUrl);
     if (Array.isArray(broadList)) {
-      candidates.push(...broadList.slice(0, 8));
+      candidates.push(...broadList.slice(0, 12));
     }
   }
 
@@ -221,18 +219,13 @@ async function resolveTrackLyrics(
   }
 
   let payload: LyricsResponsePayload = { found: false, synced: false, lines: [] };
-  if (bestItem && bestScore > 0) {
-    if (typeof bestItem.syncedLyrics === 'string' && bestItem.syncedLyrics.trim()) {
-      const parsed = parseLrcLyrics(bestItem.syncedLyrics);
-      if (parsed.length >= 3) {
-        payload = { found: true, synced: true, lines: parsed };
-      }
-    }
-    if (!payload.found && typeof bestItem.plainLyrics === 'string' && bestItem.plainLyrics.trim()) {
-      const parsedPlain = parsePlainLyrics(bestItem.plainLyrics);
-      if (parsedPlain.length >= 3) {
-        payload = { found: true, synced: false, lines: parsedPlain };
-      }
+  if (bestItem && bestScore > 0 && typeof bestItem.syncedLyrics === 'string' && bestItem.syncedLyrics.trim()) {
+    const parsed = parseLrcLyrics(bestItem.syncedLyrics);
+    const vocalLines = parsed.filter((l) => !l.isInstrumental && l.timeSec !== null);
+    const maxTime = vocalLines.reduce((m, l) => Math.max(m, l.timeSec ?? 0), 0);
+    const withinDuration = durationSec <= 0 || maxTime <= durationSec + 6;
+    if (vocalLines.length >= 4 && withinDuration) {
+      payload = { found: true, synced: true, lines: parsed };
     }
   }
 
