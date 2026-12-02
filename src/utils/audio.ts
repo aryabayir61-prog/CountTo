@@ -1853,7 +1853,262 @@ export function playLiquidPopSound(volume = 0.22): void {
   }
 }
 
+/**
+ * Rising-pitch charge blip for CountTo logo Easter egg taps (step 1..9)
+ */
+export function playArcadeChargeBlip(step: number, volume = 0.1): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume();
+    }
 
+    const now = ctx.currentTime;
+    const clampedStep = Math.max(1, Math.min(9, step));
+    const baseFreq = 320 + clampedStep * 88;
 
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
 
+    osc.type = clampedStep >= 6 ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.32, now + 0.08);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume + clampedStep * 0.008, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + 0.12);
+  } catch {
+    // Ignore audio permission errors
+  }
+}
+
+/**
+ * Energetic orb-burst + arcade unlock fanfare on 10th logo click
+ */
+export function playArcadeExplosionSound(volume = 0.24): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume();
+    }
+
+    const now = ctx.currentTime;
+
+    // 1. Sub punch burst
+    const subOsc = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(190, now);
+    subOsc.frequency.exponentialRampToValueAtTime(42, now + 0.28);
+    subGain.gain.setValueAtTime(volume * 1.1, now);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+    subOsc.connect(subGain);
+    subGain.connect(ctx.destination);
+    subOsc.start(now);
+    subOsc.stop(now + 0.34);
+
+    // 2. Ascending arcade arpeggio chime
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((freq, idx) => {
+      const start = now + 0.04 + idx * 0.048;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(volume * 0.65, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.38);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.42);
+    });
+  } catch {
+    // Ignore audio permission errors
+  }
+}
+
+/**
+ * Minigame hit / miss feedback sounds
+ */
+export function playArcadeHitSound(perfect = false, volume = 0.14): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const now = ctx.currentTime;
+    const freqs = perfect ? [783.99, 1046.5, 1567.98] : [659.25, 880];
+    freqs.forEach((f, idx) => {
+      const t = now + idx * 0.045;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(volume, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export function playArcadeMissSound(volume = 0.15): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.22);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume * 0.65, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  } catch {
+    // Ignore
+  }
+}
+
+/**
+ * Magical gift box unwrapping audio: soft ribbon untie swoosh + warm shimmering arpeggio
+ */
+export function playGiftOpenSound(volume = 0.2): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const now = ctx.currentTime;
+
+    // 1. Soft silk ribbon rustle (filtered noise burst)
+    const bufferSize = Math.floor(ctx.sampleRate * 0.28);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, now);
+    filter.frequency.exponentialRampToValueAtTime(3400, now + 0.25);
+    filter.Q.setValueAtTime(1.4, now);
+
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(volume * 0.45, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(ctx.destination);
+    noise.start(now);
+
+    // 2. Shimmering chime burst as lid lifts
+    const bells = [587.33, 739.99, 880, 1174.66, 1479.98]; // D major 9 sparkle
+    bells.forEach((freq, idx) => {
+      const start = now + 0.14 + idx * 0.055;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(volume * 0.68, start + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.05);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 1.15);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+/**
+ * Cozy box packing & lid snap chime when saving the gift
+ */
+export function playGiftPackSound(volume = 0.18): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const now = ctx.currentTime;
+    const notes = [392.0, 493.88, 587.33, 783.99];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.05;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(volume * 0.6, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.45);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.5);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+/**
+ * Cute crystal pop when placing or tapping a gift item
+ */
+export function playGiftItemTapSound(volume = 0.12): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(540, now);
+    osc.frequency.exponentialRampToValueAtTime(980, now + 0.065);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  } catch {
+    // Ignore
+  }
+}
 

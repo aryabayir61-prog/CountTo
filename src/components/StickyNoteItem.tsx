@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import { StickyNote, NoteSticker, NoteGif } from '../types/stickyNote';
 import { ThemeConfig } from '../types/countdown';
-import { playPaperTearSound, playHoverClickSound } from '../utils/audio';
+import { playPaperTearSound, playHoverClickSound, playCelebrationChime } from '../utils/audio';
+import { fireCelebrationConfetti } from '../utils/confetti';
 import { STICKERS, STICKER_CATEGORIES, StickerDefinition } from '../data/stickers';
 
 interface GifSearchResult {
@@ -219,9 +220,34 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
     setDynamicHeight(neededH);
   }, [isControlsHidden, note.y, note.gifs]);
 
-  // Helper to evaluate /kronometre command at start of note
+  const partyFiredRef = useRef<boolean>(false);
+
+  // Helper to evaluate secret sticky note commands (/kronometre, /parti, /zar)
   const syncKronometreCommand = useCallback(
     (plainText: string, immediate: boolean) => {
+      const trimmed = plainText.replace(/\u200B/g, '').trimStart();
+
+      // Check /parti command
+      if (/^\/parti(?:\s|$)/i.test(trimmed)) {
+        if (!partyFiredRef.current) {
+          partyFiredRef.current = true;
+          fireCelebrationConfetti();
+          playCelebrationChime(0.2);
+        }
+      } else {
+        partyFiredRef.current = false;
+      }
+
+      // Check /zar command
+      if (/^\/zar(?:\s|$)/i.test(trimmed) && contentRef.current) {
+        const roll = Math.floor(Math.random() * 6) + 1;
+        playHoverClickSound(0.11);
+        const resultHtml = `<b>🎲 Zar: ${roll}</b>`;
+        contentRef.current.innerHTML = resultHtml;
+        onUpdate(note.id, { content: resultHtml });
+        return;
+      }
+
       const parsed = parseKronometreCommand(plainText);
 
       if (kronoDebounceRef.current) {
@@ -270,7 +296,7 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
         kronoDebounceRef.current = window.setTimeout(dispatchActivate, 280);
       }
     },
-    [note.id]
+    [note.id, onUpdate]
   );
 
   // Cleanup kronometre debounce timer on unmount
@@ -297,6 +323,9 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
       const initialText = contentRef.current.innerText || contentRef.current.textContent || '';
       if (parseKronometreCommand(initialText).matched) {
         setIsKronometreCmdActive(true);
+      }
+      if (Date.now() - note.createdAt < 1500 && initialText.trim()) {
+        syncKronometreCommand(initialText, true);
       }
       updateDynamicHeight();
     }

@@ -83,7 +83,7 @@ export const StickyNotesLayer: React.FC<StickyNotesLayerProps> = ({
 
   // Create Sticky Note
   const handleCreateNote = useCallback(
-    (targetX?: number, targetY?: number) => {
+    (targetX?: number, targetY?: number, initialContent = '') => {
       const noteWidth = 270;
       const noteHeight = 260;
       const pad = 16;
@@ -102,7 +102,7 @@ export const StickyNotesLayer: React.FC<StickyNotesLayerProps> = ({
         y,
         width: noteWidth,
         height: noteHeight,
-        content: '',
+        content: initialContent,
         zIndex: nextZIndexRef.current,
         createdAt: Date.now(),
       };
@@ -112,6 +112,17 @@ export const StickyNotesLayer: React.FC<StickyNotesLayerProps> = ({
     },
     []
   );
+
+  useEffect(() => {
+    const onSpawnNote = (e: Event) => {
+      const detail = (e as CustomEvent<{ content?: string }>).detail;
+      const offsetX = Math.max(24, window.innerWidth - 310);
+      const offsetY = 92;
+      handleCreateNote(offsetX, offsetY, detail?.content || '');
+    };
+    window.addEventListener('countto-spawn-note', onSpawnNote);
+    return () => window.removeEventListener('countto-spawn-note', onSpawnNote);
+  }, [handleCreateNote]);
 
   const handleUpdateNote = useCallback((id: string, updates: Partial<StickyNoteType>) => {
     setNotes((prev) =>

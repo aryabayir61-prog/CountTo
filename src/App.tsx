@@ -13,7 +13,8 @@ import {
   stopAmbientMusic,
   playWeatherNotificationSound,
   playWeatherExitSound,
-  playHourlyChimeSound 
+  playHourlyChimeSound,
+  playArcadeExplosionSound
 } from './utils/audio';
 import { fireCelebrationConfetti } from './utils/confetti';
 import { AmbientBackground } from './components/AmbientBackground';
@@ -29,10 +30,16 @@ import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { FullscreenWeatherToast } from './components/FullscreenWeatherToast';
 import { StickyNotesLayer } from './components/StickyNotesLayer';
 import { IntroducingCountToView } from './components/IntroducingCountToView';
+import { ArcadeEasterEggModal } from './components/ArcadeEasterEggModal';
+import { NewYearSnowOverlay } from './components/NewYearSnowOverlay';
+import { CornerGiftBoxWidget } from './components/CornerGiftBoxWidget';
+import { GiftStudioModal } from './components/GiftStudioModal';
+import { GiftBoxData } from './types/giftBox';
 import { getRealUserCoordinates, fetchRealWeather, RealWeatherNotification } from './utils/weatherService';
 
 const STORAGE_KEY = 'contto_saved_events_v1';
 const SOUND_KEY = 'contto_sound_enabled';
+const GIFT_STORAGE_KEY = 'countto_saved_gift_box_v1';
 
 const isBestExperiencePage = () => {
   if (typeof window === 'undefined') return false;
@@ -171,6 +178,58 @@ export default function App() {
     return false;
   });
   const [isFocusMode, setIsFocusMode] = useState<boolean>(false);
+  const [logoBurstOrigin, setLogoBurstOrigin] = useState<{ x: number; y: number } | null>(null);
+  const [isArcadeOpen, setIsArcadeOpen] = useState<boolean>(false);
+  const arcadeBurstTimerRef = useRef<number | null>(null);
+  const [savedGift, setSavedGift] = useState<GiftBoxData | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = localStorage.getItem(GIFT_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as GiftBoxData;
+        if (parsed && typeof parsed.id === 'string' && typeof parsed.name === 'string') {
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore malformed stored gift box
+    }
+    return null;
+  });
+  const [giftModalOpen, setGiftModalOpen] = useState<boolean>(false);
+  const [giftModalMode, setGiftModalMode] = useState<'craft' | 'unwrap'>('craft');
+
+  const handleSaveGift = useCallback((gift: GiftBoxData) => {
+    setSavedGift(gift);
+    try {
+      localStorage.setItem(GIFT_STORAGE_KEY, JSON.stringify(gift));
+    } catch {
+      // Ignore storage quota errors
+    }
+    setGiftModalOpen(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (arcadeBurstTimerRef.current) {
+        window.clearTimeout(arcadeBurstTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleTriggerLogoEasterEgg = useCallback((origin: { x: number; y: number }) => {
+    if (arcadeBurstTimerRef.current) {
+      window.clearTimeout(arcadeBurstTimerRef.current);
+    }
+    setLogoBurstOrigin(origin);
+    playArcadeExplosionSound(0.24);
+    arcadeBurstTimerRef.current = window.setTimeout(() => {
+      fireCelebrationConfetti();
+      setLogoBurstOrigin(null);
+      setIsArcadeOpen(true);
+    }, 340);
+  }, []);
+
   const [kronometreSignal, setKronometreSignal] = useState<{
     active: boolean;
     noteId: string | null;
@@ -523,6 +582,11 @@ export default function App() {
         return;
       }
 
+      // Let GiftStudioModal handle its own Escape and suppress global shortcuts while open
+      if (giftModalOpen) {
+        return;
+      }
+
       const key = e.key.toLowerCase();
 
       // 1. Modal close / escape priority
@@ -647,6 +711,7 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    giftModalOpen,
     isIntroducingOpen,
     isShortcutsOpen,
     isModalOpen,
@@ -676,6 +741,7 @@ export default function App() {
             setEditingEvent(null);
             setIsModalOpen(true);
           }}
+          onTriggerLogoEasterEgg={handleTriggerLogoEasterEgg}
         />
       )}
 
@@ -845,6 +911,77 @@ export default function App() {
         theme={currentTheme}
         isFullscreen={isFullscreen}
         isFocusMode={isFocusMode}
+      />
+
+      {/* One-time 1-minute New Year atmospheric snowfall across CountTo */}
+      <NewYearSnowOverlay />
+
+      {/* Bottom-right New Year Gift Box Corner Widget */}
+      {!isFullscreen && !isFocusMode && (
+        <CornerGiftBoxWidget
+          savedGift={savedGift}
+          onOpenGiftOrStudio={() => {
+            setGiftModalMode(savedGift ? 'unwrap' : 'craft');
+            setGiftModalOpen(true);
+          }}
+          onEditGift={() => {
+            setGiftModalMode('craft');
+            setGiftModalOpen(true);
+          }}
+        />
+      )}
+
+      {/* Fullscreen Gift Box Studio & Unwrap Ceremony */}
+      <GiftStudioModal
+        isOpen={giftModalOpen}
+        initialMode={giftModalMode}
+        savedGift={savedGift}
+        onSaveGift={handleSaveGift}
+        onClose={() => setGiftModalOpen(false)}
+      />
+
+      {/* Flying Dot Charge-to-Explosion Overlay */}
+      <AnimatePresence>
+        {logoBurstOrigin && (
+          <motion.div
+            key="logo-burst-overlay"
+            initial={{ opacity: 1 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-[60] pointer-events-none"
+          >
+            <motion.div
+              initial={{
+                x: 0,
+                y: 0,
+                scale: 1,
+                opacity: 1,
+              }}
+              animate={{
+                x: (typeof window !== 'undefined' ? window.innerWidth / 2 : 720) - logoBurstOrigin.x,
+                y: (typeof window !== 'undefined' ? window.innerHeight / 2 : 450) - logoBurstOrigin.y,
+                scale: [1, 2.4, 18],
+                opacity: [1, 1, 0],
+              }}
+              transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
+              style={{
+                left: logoBurstOrigin.x,
+                top: logoBurstOrigin.y,
+                backgroundColor: currentTheme.primary,
+                boxShadow: `0 0 40px ${currentTheme.primary}, 0 0 90px ${currentTheme.glow}`,
+              }}
+              className="fixed w-4 h-4 -ml-2 -mt-2 rounded-full"
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* CountTo 10-Click Secret Arcade Modal */}
+      <ArcadeEasterEggModal
+        isOpen={isArcadeOpen}
+        onClose={() => setIsArcadeOpen(false)}
+        theme={currentTheme}
       />
 
       {/* Karşınızda CountTo Fullscreen Apple-Style Product Showcase */}
