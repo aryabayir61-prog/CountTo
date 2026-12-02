@@ -171,6 +171,51 @@ export default function App() {
     return false;
   });
   const [isFocusMode, setIsFocusMode] = useState<boolean>(false);
+  const [kronometreSignal, setKronometreSignal] = useState<{
+    active: boolean;
+    noteId: string | null;
+    presetMs: number;
+    label?: string;
+    nonce: number;
+  }>({ active: false, noteId: null, presetMs: 0, nonce: 0 });
+
+  // Listen to hidden sticky note commands (e.g., /kronometre)
+  useEffect(() => {
+    const onKronometreCommand = (e: Event) => {
+      const detail = (e as CustomEvent<{
+        action: 'activate' | 'deactivate-if-note';
+        noteId: string;
+        presetMs?: number;
+        label?: string;
+      }>).detail;
+      if (!detail) return;
+
+      if (detail.action === 'activate') {
+        setActiveView('display');
+        const hasClockPreset = events.some((ev) => ev.id === 'preset-current-time');
+        if (hasClockPreset) {
+          setActiveEventId('preset-current-time');
+        }
+        setKronometreSignal((prev) => ({
+          active: true,
+          noteId: detail.noteId,
+          presetMs: Math.max(0, detail.presetMs || 0),
+          label: detail.label,
+          nonce: prev.nonce + 1,
+        }));
+      } else if (detail.action === 'deactivate-if-note') {
+        setKronometreSignal((prev) => {
+          if (prev.active && prev.noteId === detail.noteId) {
+            return { ...prev, active: false, noteId: null };
+          }
+          return prev;
+        });
+      }
+    };
+
+    window.addEventListener('countto-kronometre-command', onKronometreCommand);
+    return () => window.removeEventListener('countto-kronometre-command', onKronometreCommand);
+  }, [events]);
 
   // Request real location permission on application startup
   useEffect(() => {
@@ -322,8 +367,8 @@ export default function App() {
         // Turkey Time (Europe/Istanbul UTC+3) is actively displayed
         const tr = getTurkeyTime();
 
-        // 1. Clock tick sound on every second
-        if (soundEnabled && tr.seconds !== prevSecondsRef.current) {
+        // 1. Clock tick sound on every second (skip when Kronometre handles ticks)
+        if (soundEnabled && !kronometreSignal.active && tr.seconds !== prevSecondsRef.current) {
           playTickSound(0.06);
 
           // 2. Majestic hourly chime at top of the hour (00:00)
@@ -340,7 +385,7 @@ export default function App() {
         prevSecondsRef.current = tr.seconds;
       } else {
         // Active countdown is ticking
-        if (soundEnabled && updated.seconds !== prevSecondsRef.current) {
+        if (soundEnabled && !kronometreSignal.active && updated.seconds !== prevSecondsRef.current) {
           playTickSound(0.06);
         }
         prevSecondsRef.current = updated.seconds;
@@ -361,7 +406,7 @@ export default function App() {
     }, intervalTime);
 
     return () => clearInterval(timer);
-  }, [activeEvent, soundEnabled]);
+  }, [activeEvent, soundEnabled, kronometreSignal.active]);
 
   // Handlers
   const handleToggleSound = () => {
@@ -675,6 +720,10 @@ export default function App() {
                 onToggleVertical={handleToggleVertical}
                 onTestChime={() => playHourlyChimeSound(getTurkeyTime().hours, activeEvent.theme, 0.24)}
                 onFocusModeChange={setIsFocusMode}
+                kronometreSignal={kronometreSignal}
+                onExitKronometre={() =>
+                  setKronometreSignal((prev) => ({ ...prev, active: false, noteId: null }))
+                }
               />
             </motion.div>
           )}

@@ -23,7 +23,10 @@ import { KineticRollView } from './styles/KineticRollView';
 import { MonolithView } from './styles/MonolithView';
 import { CountToRollView } from './styles/CountToRollView';
 import { FloatingMusicWidget } from './FloatingMusicWidget';
+import { KronometreControls, KronometreDirection, KronometreLap } from './KronometreControls';
 import { formatLocaleDate, getTurkeyTime, TurkeyCurrentTime } from '../utils/time';
+import { playCelebrationChime, playCompletionSound, playLiquidPopSound, playTickSound } from '../utils/audio';
+import { fireCelebrationConfetti } from '../utils/confetti';
 
 interface CountdownDisplayProps {
   event: CountdownEvent;
@@ -45,6 +48,14 @@ interface CountdownDisplayProps {
   onFocusModeChange?: (isFocusMode: boolean) => void;
   onTogglePiP?: () => void;
   isPiPActive?: boolean;
+  kronometreSignal?: {
+    active: boolean;
+    noteId: string | null;
+    presetMs: number;
+    label?: string;
+    nonce: number;
+  };
+  onExitKronometre?: () => void;
 }
 
 export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
@@ -67,6 +78,8 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
   onFocusModeChange,
   onTogglePiP,
   isPiPActive = false,
+  kronometreSignal,
+  onExitKronometre,
 }) => {
   const styles: { id: CountdownStyle; name: string }[] = [
     { id: 'countTo', name: 'CountTo (Aşağı Kayma)' },
@@ -90,27 +103,221 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
   const isFinished = !event || time.isPast;
   const [trTime, setTrTime] = useState<TurkeyCurrentTime>(getTurkeyTime());
 
+  // Secret /kronometre state (activated seamlessly from Sticky Notes)
+  const isKronometreActive = Boolean(kronometreSignal?.active);
+  const [kronoBaseMs, setKronoBaseMs] = useState<number>(0);
+  const [kronoTargetMs, setKronoTargetMs] = useState<number>(0);
+  const [kronoDisplayMs, setKronoDisplayMs] = useState<number>(0);
+  const [kronoRunning, setKronoRunning] = useState<boolean>(false);
+  const [kronoDirection, setKronoDirection] = useState<KronometreDirection>('up');
+  const [kronoLaps, setKronoLaps] = useState<KronometreLap[]>([]);
+  const kronoStartedPerfRef = useRef<number | null>(null);
+  const kronoPrevSecondRef = useRef<number>(-1);
+  const lastAppliedNonceRef = useRef<number>(0);
+
+  // Sync activation signal from /kronometre sticky note command
   useEffect(() => {
-    if (!isFinished) return;
+    if (!kronometreSignal) return;
+    if (kronometreSignal.active && kronometreSignal.nonce !== lastAppliedNonceRef.current) {
+      lastAppliedNonceRef.current = kronometreSignal.nonce;
+      const preset = Math.max(0, kronometreSignal.presetMs || 0);
+      setKronoRunning(false);
+      kronoStartedPerfRef.current = null;
+      setKronoBaseMs(preset);
+      setKronoTargetMs(preset);
+      setKronoDisplayMs(preset);
+      setKronoDirection(preset > 0 ? 'down' : 'up');
+      setKronoLaps([]);
+      kronoPrevSecondRef.current = Math.floor(preset / 1000);
+      playLiquidPopSound(0.16);
+    } else if (!kronometreSignal.active) {
+      setKronoRunning(false);
+      kronoStartedPerfRef.current = null;
+    }
+  }, [kronometreSignal]);
+
+  // High-precision stopwatch / timer ticker
+  useEffect(() => {
+    if (!isKronometreActive || !kronoRunning) return;
+
+    if (kronoStartedPerfRef.current === null) {
+      kronoStartedPerfRef.current = performance.now();
+    }
+
+    const tick = () => {
+      const startPerf = kronoStartedPerfRef.current ?? performance.now();
+      const elapsed = Math.max(0, performance.now() - startPerf);
+
+      if (kronoDirection === 'up') {
+        const current = kronoBaseMs + elapsed;
+        setKronoDisplayMs(current);
+        const sec = Math.floor(current / 1000);
+        if (soundEnabled && sec !== kronoPrevSecondRef.current) {
+          playTickSound(0.06);
+        }
+        kronoPrevSecondRef.current = sec;
+      } else {
+        const remaining = Math.max(0, kronoBaseMs - elapsed);
+        setKronoDisplayMs(remaining);
+        const sec = Math.ceil(remaining / 1000);
+        if (soundEnabled && remaining > 0 && sec !== kronoPrevSecondRef.current) {
+          playTickSound(0.06);
+        }
+        kronoPrevSecondRef.current = sec;
+
+        if (remaining <= 0) {
+          setKronoRunning(false);
+          setKronoBaseMs(0);
+          kronoStartedPerfRef.current = null;
+          fireCelebrationConfetti();
+          if (soundEnabled) {
+            if (event.completionSound) {
+              playCompletionSound(event.completionSound, 0.25);
+            } else {
+              playCelebrationChime(0.24);
+            }
+          }
+        }
+      }
+    };
+
+    const intervalMs = event.showMilliseconds ? 32 : 80;
+    const timerId = window.setInterval(tick, intervalMs);
+    tick();
+
+    return () => window.clearInterval(timerId);
+  }, [
+    isKronometreActive,
+    kronoRunning,
+    kronoDirection,
+    kronoBaseMs,
+    soundEnabled,
+    event.showMilliseconds,
+    event.completionSound,
+  ]);
+
+  const handleKronoSetTimeParts = useCallback((h: number, m: number, s: number) => {
+    const nextMs = Math.max(0, (h * 3600 + m * 60 + s) * 1000);
+    setKronoRunning(false);
+    kronoStartedPerfRef.current = null;
+    setKronoBaseMs(nextMs);
+    setKronoTargetMs(nextMs);
+    setKronoDisplayMs(nextMs);
+    setKronoDirection(nextMs > 0 ? 'down' : 'up');
+    setKronoLaps([]);
+    kronoPrevSecondRef.current = Math.floor(nextMs / 1000);
+  }, []);
+
+  const handleKronoAddQuickMs = useCallback(
+    (deltaMs: number) => {
+      const nextMs = Math.max(0, Math.min(99 * 3600 * 1000 + 3599000, kronoDisplayMs + deltaMs));
+      setKronoRunning(false);
+      kronoStartedPerfRef.current = null;
+      setKronoBaseMs(nextMs);
+      setKronoTargetMs(nextMs);
+      setKronoDisplayMs(nextMs);
+      setKronoDirection(nextMs > 0 ? 'down' : 'up');
+      setKronoLaps([]);
+    },
+    [kronoDisplayMs]
+  );
+
+  const handleKronoToggleRun = useCallback(() => {
+    if (kronoRunning) {
+      const elapsed = kronoStartedPerfRef.current ? performance.now() - kronoStartedPerfRef.current : 0;
+      const snapshot =
+        kronoDirection === 'up'
+          ? kronoBaseMs + elapsed
+          : Math.max(0, kronoBaseMs - elapsed);
+      setKronoBaseMs(snapshot);
+      setKronoDisplayMs(snapshot);
+      kronoStartedPerfRef.current = null;
+      setKronoRunning(false);
+    } else {
+      let startBase = kronoDisplayMs;
+      if (kronoDirection === 'down' && startBase <= 0) {
+        if (kronoTargetMs > 0) {
+          startBase = kronoTargetMs;
+          setKronoBaseMs(kronoTargetMs);
+          setKronoDisplayMs(kronoTargetMs);
+        } else {
+          setKronoDirection('up');
+        }
+      } else {
+        setKronoBaseMs(startBase);
+      }
+      kronoStartedPerfRef.current = performance.now();
+      setKronoRunning(true);
+    }
+  }, [kronoRunning, kronoDirection, kronoBaseMs, kronoDisplayMs, kronoTargetMs]);
+
+  const handleKronoReset = useCallback(() => {
+    setKronoRunning(false);
+    kronoStartedPerfRef.current = null;
+    const resetVal = kronoDirection === 'down' ? kronoTargetMs : 0;
+    setKronoBaseMs(resetVal);
+    setKronoDisplayMs(resetVal);
+    setKronoLaps([]);
+    kronoPrevSecondRef.current = Math.floor(resetVal / 1000);
+  }, [kronoDirection, kronoTargetMs]);
+
+  const handleKronoLap = useCallback(() => {
+    const nowTotal = kronoRunning && kronoStartedPerfRef.current !== null
+      ? kronoBaseMs + Math.max(0, performance.now() - kronoStartedPerfRef.current)
+      : kronoDisplayMs;
+    setKronoLaps((prev) => {
+      const prevTotal = prev[0]?.totalMs ?? 0;
+      return [
+        {
+          id: Date.now() + Math.random(),
+          lapMs: Math.max(0, nowTotal - prevTotal),
+          totalMs: nowTotal,
+        },
+        ...prev,
+      ];
+    });
+  }, [kronoRunning, kronoBaseMs, kronoDisplayMs]);
+
+  useEffect(() => {
+    if (!isFinished || isKronometreActive) return;
     const ticker = setInterval(() => {
       setTrTime(getTurkeyTime());
     }, event.showMilliseconds ? 50 : 250);
     return () => clearInterval(ticker);
-  }, [isFinished, event.showMilliseconds]);
+  }, [isFinished, isKronometreActive, event.showMilliseconds]);
 
-  // Construct display time object: If event is finished, display Turkey Time without days
-  const effectiveDisplayTime: TimeRemaining = isFinished
+  const kronoHours = Math.min(99, Math.floor(kronoDisplayMs / 3600000));
+  const kronoMinutes = Math.floor((kronoDisplayMs % 3600000) / 60000);
+  const kronoSeconds = Math.floor((kronoDisplayMs % 60000) / 1000);
+  const kronoMilliseconds = Math.floor((kronoDisplayMs % 1000) / 10);
+
+  // Construct display time object: Kronometre overrides Clock/Countdown cleanly with animated digit rolls
+  const effectiveDisplayTime: TimeRemaining = isKronometreActive
     ? {
         days: 0,
-        hours: trTime.hours,
-        minutes: trTime.minutes,
-        seconds: trTime.seconds,
-        milliseconds: trTime.milliseconds,
-        totalMs: 0,
-        isPast: true,
-        progressPercent: 100,
+        hours: kronoHours,
+        minutes: kronoMinutes,
+        seconds: kronoSeconds,
+        milliseconds: kronoMilliseconds,
+        totalMs: kronoDisplayMs,
+        isPast: false,
+        progressPercent:
+          kronoDirection === 'down' && kronoTargetMs > 0
+            ? Math.min(100, Math.max(0, ((kronoTargetMs - kronoDisplayMs) / kronoTargetMs) * 100))
+            : 100,
       }
-    : time;
+    : isFinished
+      ? {
+          days: 0,
+          hours: trTime.hours,
+          minutes: trTime.minutes,
+          seconds: trTime.seconds,
+          milliseconds: trTime.milliseconds,
+          totalMs: 0,
+          isPast: true,
+          progressPercent: 100,
+        }
+      : time;
 
   // Trigger brief hint when entering focus mode
   const triggerBriefHint = useCallback(() => {
@@ -210,7 +417,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
         {/* Event Header Information */}
         <div className="text-center mb-8 sm:mb-12 max-w-2xl px-2 transition-all duration-300">
           {/* Category & Status Line */}
-          {!isFinished && (
+          {!isFinished && !isKronometreActive && (
             <div className="flex items-center justify-center gap-2 text-xs sm:text-sm text-neutral-400 mb-3 tracking-wide flex-wrap">
               <span className="flex items-center gap-1.5 font-medium text-neutral-300">
                 <Calendar className="w-3.5 h-3.5 text-neutral-400" />
@@ -224,30 +431,61 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
             </div>
           )}
 
-          {/* Primary Event Title */}
-          <h1 
-            className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white mb-3 text-balance leading-tight"
-          >
-            {isFinished ? 'Şu Anki Saat' : event?.title}
-          </h1>
+          {/* Animated Header Morph: Şu Anki Saat <-> Kronometre */}
+          <AnimatePresence mode="wait" initial={false}>
+            {isKronometreActive ? (
+              <motion.div
+                key={`hdr-kronometre-${kronometreSignal?.label || ''}`}
+                initial={{ opacity: 0, y: -14, filter: 'blur(6px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
+                transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white mb-2.5 text-balance leading-tight">
+                  {kronometreSignal?.label ? kronometreSignal.label : 'Kronometre'}
+                </h1>
+                <p className="text-sm sm:text-base text-neutral-400 font-normal">
+                  {kronoRunning
+                    ? kronoDirection === 'up'
+                      ? 'İleri sayım çalışıyor'
+                      : 'Geri sayım çalışıyor'
+                    : 'Saati, dakikayı ve saniyeyi kolayca ayarla'}
+                </p>
+              </motion.div>
+            ) : (
+              <motion.div
+                key={`hdr-standard-${isFinished ? 'clock' : event?.id}`}
+                initial={{ opacity: 0, y: -12, filter: 'blur(6px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, y: 12, filter: 'blur(6px)' }}
+                transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white mb-3 text-balance leading-tight">
+                  {isFinished ? 'Şu Anki Saat' : event?.title}
+                </h1>
 
-          {/* Subtitle / Notes or Date */}
-          {isFinished ? (
-            <p className="text-sm sm:text-base text-neutral-400 font-normal mt-2">
-              {trTime.dateFormatted}
-            </p>
-          ) : (
-            event?.notes && (
-              <p className="text-sm sm:text-base text-neutral-300/80 leading-relaxed font-normal mt-2">
-                {event.notes}
-              </p>
-            )
-          )}
+                {isFinished ? (
+                  <p className="text-sm sm:text-base text-neutral-400 font-normal mt-2">
+                    {trTime.dateFormatted}
+                  </p>
+                ) : (
+                  event?.notes && (
+                    <p className="text-sm sm:text-base text-neutral-300/80 leading-relaxed font-normal mt-2">
+                      {event.notes}
+                    </p>
+                  )
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
-        {/* Main Interactive Animated Countdown / Turkey Clock Area */}
-        {/* Exactly uses the selected countdown style, but hides 'GÜN' when finished! */}
-        <div 
+        {/* Main Interactive Animated Countdown / Turkey Clock / Kronometre Area */}
+        <motion.div
+          animate={{
+            scale: isKronometreActive ? [0.975, 1.01, 1] : 1,
+          }}
+          transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
           className="w-full flex items-center justify-center my-2 sm:my-6 transition-all duration-500"
         >
           {event.style === 'countTo' && (
@@ -255,7 +493,8 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
               time={effectiveDisplayTime}
               theme={theme}
               showMilliseconds={event.showMilliseconds}
-              hideDays={isFinished}
+              hideDays={isFinished || isKronometreActive}
+              isVertical={isVertical}
             />
           )}
           {event.style === 'flip' && (
@@ -263,7 +502,8 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
               time={effectiveDisplayTime}
               theme={theme}
               showMilliseconds={event.showMilliseconds}
-              hideDays={isFinished}
+              hideDays={isFinished || isKronometreActive}
+              isVertical={isVertical}
             />
           )}
           {event.style === 'orbital' && (
@@ -271,7 +511,8 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
               time={effectiveDisplayTime}
               theme={theme}
               showMilliseconds={event.showMilliseconds}
-              hideDays={isFinished}
+              hideDays={isFinished || isKronometreActive}
+              isVertical={isVertical}
             />
           )}
           {event.style === 'kinetic' && (
@@ -279,7 +520,8 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
               time={effectiveDisplayTime}
               theme={theme}
               showMilliseconds={event.showMilliseconds}
-              hideDays={isFinished}
+              hideDays={isFinished || isKronometreActive}
+              isVertical={isVertical}
             />
           )}
           {event.style === 'monolith' && (
@@ -287,13 +529,44 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
               time={effectiveDisplayTime}
               theme={theme}
               showMilliseconds={event.showMilliseconds}
-              hideDays={isFinished}
+              hideDays={isFinished || isKronometreActive}
+              isVertical={isVertical}
             />
           )}
-        </div>
+        </motion.div>
+
+        {/* Adjustable Kronometre Controls Deck (Smoothly animates in below digits) */}
+        <AnimatePresence>
+          {isKronometreActive && (
+            <KronometreControls
+              theme={theme}
+              totalMs={kronoDisplayMs}
+              isRunning={kronoRunning}
+              direction={kronoDirection}
+              laps={kronoLaps}
+              onSetTimeParts={handleKronoSetTimeParts}
+              onAddQuickMs={handleKronoAddQuickMs}
+              onToggleRun={handleKronoToggleRun}
+              onReset={handleKronoReset}
+              onLap={handleKronoLap}
+              onChangeDirection={(dir) => {
+                setKronoDirection(dir);
+                if (dir === 'down' && kronoDisplayMs === 0 && kronoTargetMs > 0) {
+                  setKronoBaseMs(kronoTargetMs);
+                  setKronoDisplayMs(kronoTargetMs);
+                }
+              }}
+              onExitKronometre={() => {
+                setKronoRunning(false);
+                kronoStartedPerfRef.current = null;
+                onExitKronometre?.();
+              }}
+            />
+          )}
+        </AnimatePresence>
 
         {/* Subtle Progress Bar (Elapsed journey) */}
-        {!isFinished && (
+        {!isFinished && !isKronometreActive && (
           <div className="w-full max-w-lg mt-8 sm:mt-10 px-4">
             <div className="flex items-center justify-between text-xs text-neutral-400 mb-1.5 font-medium">
               <span className="flex items-center gap-1">

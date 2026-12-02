@@ -1,10 +1,109 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, MoreHorizontal, X, Bold, Italic, Underline, Palette, Check, Sticker, Sparkles } from 'lucide-react';
-import { StickyNote, NoteSticker } from '../types/stickyNote';
+import {
+  Plus,
+  MoreHorizontal,
+  X,
+  Bold,
+  Italic,
+  Underline,
+  Palette,
+  Check,
+  Sticker,
+  Sparkles,
+  Search,
+  Loader2,
+  RefreshCw,
+  Timer,
+} from 'lucide-react';
+import { StickyNote, NoteSticker, NoteGif } from '../types/stickyNote';
 import { ThemeConfig } from '../types/countdown';
 import { playPaperTearSound, playHoverClickSound } from '../utils/audio';
 import { STICKERS, STICKER_CATEGORIES, StickerDefinition } from '../data/stickers';
+
+interface GifSearchResult {
+  id: string;
+  url: string;
+  previewUrl: string;
+  title: string;
+}
+
+const GIF_QUICK_TAGS: { id: string; label: string; query: string }[] = [
+  { id: 'trend', label: 'Trend', query: '' },
+  { id: 'kahve', label: 'Kahve', query: 'kahve' },
+  { id: 'kedi', label: 'Kedi', query: 'kedi' },
+  { id: 'ders', label: 'Ders', query: 'ders çalışma' },
+  { id: 'kutlama', label: 'Kutlama', query: 'kutlama' },
+  { id: 'alkis', label: 'Alkış', query: 'alkış' },
+  { id: 'dans', label: 'Dans', query: 'dans' },
+  { id: 'mutlu', label: 'Mutlu', query: 'mutlu' },
+];
+
+function parseKronometreCommand(rawText: string): {
+  matched: boolean;
+  presetMs: number;
+  label?: string;
+} {
+  const normalized = rawText.replace(/\u200B/g, '').trimStart();
+  const firstLine = (normalized.split(/\r?\n/)[0] || '').trim();
+  const cmdMatch = firstLine.match(/^\/kronometre(?:\s+(.*))?$/i);
+  if (!cmdMatch) {
+    return { matched: false, presetMs: 0 };
+  }
+
+  let rest = (cmdMatch[1] || '').trim();
+  if (!rest) {
+    return { matched: true, presetMs: 0 };
+  }
+
+  let totalSeconds = 0;
+
+  // Support MM:SS or HH:MM:SS formats
+  const colonMatch = rest.match(/(?:^|\s)(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?=\s|$)/);
+  if (colonMatch) {
+    const p1 = parseInt(colonMatch[1], 10);
+    const p2 = parseInt(colonMatch[2], 10);
+    const p3 = colonMatch[3] !== undefined ? parseInt(colonMatch[3], 10) : null;
+    if (p3 !== null) {
+      totalSeconds += p1 * 3600 + p2 * 60 + p3;
+    } else {
+      totalSeconds += p1 * 60 + p2;
+    }
+    rest = rest.replace(colonMatch[0], ' ').trim();
+  }
+
+  // Support explicit Turkish & English time units (saat/sa/h, dakika/dk/m, saniye/sn/s)
+  const unitRegex = /(\d+)\s*(saat|sa|h|dakika|dk|min|m|saniye|sn|sec|s)\b/gi;
+  rest = rest
+    .replace(unitRegex, (_full, numStr: string, unitRaw: string) => {
+      const n = parseInt(numStr, 10) || 0;
+      const u = unitRaw.toLowerCase();
+      if (u === 'saat' || u === 'sa' || u === 'h') {
+        totalSeconds += n * 3600;
+      } else if (u === 'dakika' || u === 'dk' || u === 'min' || u === 'm') {
+        totalSeconds += n * 60;
+      } else {
+        totalSeconds += n;
+      }
+      return ' ';
+    })
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Bare number at end (e.g. "/kronometre 15") treated as minutes
+  if (totalSeconds === 0 && /^\d+$/.test(rest)) {
+    const mins = parseInt(rest, 10) || 0;
+    totalSeconds = mins * 60;
+    rest = '';
+  }
+
+  const clampedSeconds = Math.min(99 * 3600 + 3599, Math.max(0, totalSeconds));
+  return {
+    matched: true,
+    presetMs: clampedSeconds * 1000,
+    label: rest || undefined,
+  };
+}
 
 interface StickyNoteItemProps {
   note: StickyNote;
@@ -41,10 +140,26 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
   const [selectedStickerCat, setSelectedStickerCat] = useState<string>('animated');
   const [draggedStickerId, setDraggedStickerId] = useState<string | null>(null);
 
+  // GIF Picker & Placed GIF states
+  const [showGifPicker, setShowGifPicker] = useState<boolean>(false);
+  const [gifQuery, setGifQuery] = useState<string>('');
+  const [gifResults, setGifResults] = useState<GifSearchResult[]>([]);
+  const [gifLoading, setGifLoading] = useState<boolean>(false);
+  const [gifError, setGifError] = useState<string | null>(null);
+  const [failedGifIds, setFailedGifIds] = useState<Record<string, boolean>>({});
+  const [draggedGifId, setDraggedGifId] = useState<string | null>(null);
+  const [isKronometreCmdActive, setIsKronometreCmdActive] = useState<boolean>(false);
+
   const [isHovered, setIsHovered] = useState<boolean>(false);
   const [isEditorFocused, setIsEditorFocused] = useState<boolean>(false);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [dynamicHeight, setDynamicHeight] = useState<number>(note.height || 260);
+
+  const gifSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const gifMemoryCacheRef = useRef<Map<string, GifSearchResult[]>>(new Map());
+  const gifAbortRef = useRef<AbortController | null>(null);
+  const kronoLastKeyRef = useRef<string | null>(null);
+  const kronoDebounceRef = useRef<number | null>(null);
 
   const contentRef = useRef<HTMLDivElement | null>(null);
   const isDraggingRef = useRef<boolean>(false);
@@ -68,10 +183,16 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
 
   // In focus mode, controls are smoothly hidden unless the user hovers over the note or focuses it to edit
   const isControlsHidden = Boolean(
-    isGlobalFocusMode && !isHovered && !isEditorFocused && !showColorMenu && !showStickerPicker && !isDragging
+    isGlobalFocusMode &&
+      !isHovered &&
+      !isEditorFocused &&
+      !showColorMenu &&
+      !showStickerPicker &&
+      !showGifPicker &&
+      !isDragging
   );
 
-  // Auto-grow height downwards when note content gets longer (smoothly, without premature scrollbar)
+  // Auto-grow height downwards when note content or placed GIFs get longer
   const updateDynamicHeight = useCallback(() => {
     if (!contentRef.current) return;
 
@@ -80,15 +201,89 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
     const paddingH = 28; // p-3.5 is 14px top + 14px bottom
     const textH = contentRef.current.scrollHeight || 140;
 
-    const minH = isControlsHidden ? 160 : 255;
-    const maxAvailable = typeof window !== 'undefined'
-      ? Math.max(minH, window.innerHeight - note.y - 32)
-      : 480;
-    const maxH = Math.min(480, maxAvailable);
+    let maxGifBottom = 0;
+    if (note.gifs && note.gifs.length > 0) {
+      for (const g of note.gifs) {
+        const estH = g.height || Math.round(g.width * 0.85);
+        maxGifBottom = Math.max(maxGifBottom, g.y + estH + 8);
+      }
+    }
 
-    const neededH = Math.min(maxH, Math.max(minH, textH + headerH + footerH + paddingH));
+    const bodyNeededH = Math.max(textH, maxGifBottom);
+    const minH = isControlsHidden ? 160 : 255;
+    const maxAvailable =
+      typeof window !== 'undefined' ? Math.max(minH, window.innerHeight - note.y - 32) : 540;
+    const maxH = Math.min(540, maxAvailable);
+
+    const neededH = Math.min(maxH, Math.max(minH, bodyNeededH + headerH + footerH + paddingH));
     setDynamicHeight(neededH);
-  }, [isControlsHidden, note.y]);
+  }, [isControlsHidden, note.y, note.gifs]);
+
+  // Helper to evaluate /kronometre command at start of note
+  const syncKronometreCommand = useCallback(
+    (plainText: string, immediate: boolean) => {
+      const parsed = parseKronometreCommand(plainText);
+
+      if (kronoDebounceRef.current) {
+        window.clearTimeout(kronoDebounceRef.current);
+        kronoDebounceRef.current = null;
+      }
+
+      if (!parsed.matched) {
+        if (kronoLastKeyRef.current !== null) {
+          kronoLastKeyRef.current = null;
+          setIsKronometreCmdActive(false);
+          window.dispatchEvent(
+            new CustomEvent('countto-kronometre-command', {
+              detail: {
+                action: 'deactivate-if-note',
+                noteId: note.id,
+              },
+            })
+          );
+        }
+        return;
+      }
+
+      setIsKronometreCmdActive(true);
+      const nextKey = `${parsed.presetMs}::${parsed.label || ''}`;
+      if (kronoLastKeyRef.current === nextKey) return;
+
+      const dispatchActivate = () => {
+        kronoLastKeyRef.current = nextKey;
+        window.dispatchEvent(
+          new CustomEvent('countto-kronometre-command', {
+            detail: {
+              action: 'activate',
+              noteId: note.id,
+              presetMs: parsed.presetMs,
+              label: parsed.label,
+            },
+          })
+        );
+      };
+
+      // Trigger immediately on bare "/kronometre", debounce slightly while typing time arguments
+      if (immediate || (parsed.presetMs === 0 && !parsed.label)) {
+        dispatchActivate();
+      } else {
+        kronoDebounceRef.current = window.setTimeout(dispatchActivate, 280);
+      }
+    },
+    [note.id]
+  );
+
+  // Cleanup kronometre debounce timer on unmount
+  useEffect(() => {
+    return () => {
+      if (kronoDebounceRef.current) {
+        window.clearTimeout(kronoDebounceRef.current);
+      }
+      if (gifAbortRef.current) {
+        gifAbortRef.current.abort();
+      }
+    };
+  }, []);
 
   // Synchronize initial content and auto-focus if newly created
   useEffect(() => {
@@ -99,14 +294,18 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
       if (Date.now() - note.createdAt < 1500 && !note.content) {
         contentRef.current.focus();
       }
+      const initialText = contentRef.current.innerText || contentRef.current.textContent || '';
+      if (parseKronometreCommand(initialText).matched) {
+        setIsKronometreCmdActive(true);
+      }
       updateDynamicHeight();
     }
   }, []);
 
-  // Update dynamic height whenever content changes or controls toggle
+  // Update dynamic height whenever content, GIFs, or controls toggle
   useEffect(() => {
     updateDynamicHeight();
-  }, [note.content, isControlsHidden, updateDynamicHeight]);
+  }, [note.content, note.gifs, isControlsHidden, updateDynamicHeight]);
 
   // Observe content resizing via ResizeObserver to smoothly expand downwards on type/paste/delete
   useEffect(() => {
@@ -125,7 +324,11 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
     if (e.button !== 0 && e.pointerType === 'mouse') return;
 
     const target = e.target as HTMLElement;
-    if (target.closest('button, [role="button"], input, .sticker-element')) {
+    if (
+      target.closest(
+        'button, [role="button"], input, .sticker-element, .gif-element, .gif-picker-popover'
+      )
+    ) {
       return;
     }
 
@@ -190,8 +393,177 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
   const handleInput = () => {
     if (contentRef.current) {
       onUpdate(note.id, { content: contentRef.current.innerHTML });
+      const plainText = contentRef.current.innerText || contentRef.current.textContent || '';
+      syncKronometreCommand(plainText, false);
       updateDynamicHeight();
     }
+  };
+
+  // ==================== GIF SEARCH & PLACEMENT ====================
+  const fetchGifs = useCallback(async (query: string) => {
+    const cleanQ = query.trim();
+    const cached = gifMemoryCacheRef.current.get(cleanQ);
+    if (cached) {
+      setGifResults(cached);
+      setGifError(null);
+      setGifLoading(false);
+      return;
+    }
+
+    if (gifAbortRef.current) {
+      gifAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    gifAbortRef.current = controller;
+
+    setGifLoading(true);
+    setGifError(null);
+
+    try {
+      const qs = new URLSearchParams({ limit: '18' });
+      if (cleanQ) qs.set('q', cleanQ);
+      const res = await fetch(`/api/gifs?${qs.toString()}`, {
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const items: GifSearchResult[] = Array.isArray(data?.gifs) ? data.gifs : [];
+      if (!controller.signal.aborted) {
+        if (items.length > 0) {
+          gifMemoryCacheRef.current.set(cleanQ, items);
+        }
+        setGifResults(items);
+        setGifLoading(false);
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+      if (!controller.signal.aborted) {
+        setGifLoading(false);
+        setGifError("GIF'ler yüklenemedi. Tekrar dene.");
+      }
+    }
+  }, []);
+
+  // Debounced GIF search when picker is open
+  useEffect(() => {
+    if (!showGifPicker) return;
+    const timer = window.setTimeout(() => {
+      fetchGifs(gifQuery);
+    }, gifQuery.trim() ? 300 : 0);
+
+    return () => window.clearTimeout(timer);
+  }, [showGifPicker, gifQuery, fetchGifs]);
+
+  // Focus GIF search input when picker opens
+  useEffect(() => {
+    if (showGifPicker) {
+      const t = window.setTimeout(() => {
+        gifSearchInputRef.current?.focus();
+      }, 60);
+      return () => window.clearTimeout(t);
+    }
+  }, [showGifPicker]);
+
+  const handleAddGif = (gifItem: GifSearchResult) => {
+    playHoverClickSound(0.08);
+    const noteWidth = note.width || 270;
+    const defaultW = Math.min(124, Math.max(88, noteWidth - 40));
+    const maxX = Math.max(12, noteWidth - defaultW - 12);
+    const existingCount = (note.gifs || []).length;
+
+    const newGif: NoteGif = {
+      id: `gif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      url: gifItem.url,
+      previewUrl: gifItem.previewUrl,
+      title: gifItem.title,
+      x: Math.min(maxX, 18 + (existingCount % 3) * 24),
+      y: Math.min(Math.max(48, dynamicHeight - 135), 48 + (existingCount % 3) * 22),
+      width: defaultW,
+    };
+
+    const nextGifs = [...(note.gifs || []), newGif];
+    onUpdate(note.id, { gifs: nextGifs });
+    setShowGifPicker(false);
+  };
+
+  const handleDeleteGif = (gifId: string) => {
+    playHoverClickSound(0.06);
+    const nextGifs = (note.gifs || []).filter((g) => g.id !== gifId);
+    onUpdate(note.id, { gifs: nextGifs });
+  };
+
+  const handleGifPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    gif: NoteGif
+  ) => {
+    e.stopPropagation();
+    const target = e.target as HTMLElement;
+    if (target.closest('button, .gif-resize-handle')) return;
+
+    onBringToFront(note.id);
+    setDraggedGifId(gif.id);
+
+    const startMouseX = e.clientX;
+    const startMouseY = e.clientY;
+    const startGifX = gif.x;
+    const startGifY = gif.y;
+
+    const handlePointerMove = (moveEvt: PointerEvent) => {
+      const dx = moveEvt.clientX - startMouseX;
+      const dy = moveEvt.clientY - startMouseY;
+      const noteWidth = note.width || 270;
+      const nextX = Math.max(6, Math.min(noteWidth - gif.width - 6, startGifX + dx));
+      const nextY = Math.max(6, Math.min(Math.max(200, dynamicHeight - 72), startGifY + dy));
+
+      const updated = (note.gifs || []).map((g) =>
+        g.id === gif.id ? { ...g, x: nextX, y: nextY } : g
+      );
+      onUpdate(note.id, { gifs: updated });
+    };
+
+    const handlePointerUp = () => {
+      setDraggedGifId(null);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+  };
+
+  const handleGifResizePointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    gif: NoteGif
+  ) => {
+    e.stopPropagation();
+    onBringToFront(note.id);
+    setDraggedGifId(gif.id);
+
+    const startMouseX = e.clientX;
+    const startWidth = gif.width;
+    const noteWidth = note.width || 270;
+    const maxW = Math.max(72, noteWidth - gif.x - 10);
+
+    const handlePointerMove = (moveEvt: PointerEvent) => {
+      const dx = moveEvt.clientX - startMouseX;
+      const nextWidth = Math.max(60, Math.min(maxW, startWidth + dx));
+
+      const updated = (note.gifs || []).map((g) =>
+        g.id === gif.id ? { ...g, width: nextWidth } : g
+      );
+      onUpdate(note.id, { gifs: updated });
+    };
+
+    const handlePointerUp = () => {
+      setDraggedGifId(null);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
   };
 
   // ==================== STICKER MANAGEMENT ====================
@@ -316,6 +688,7 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
               e.stopPropagation();
               setShowColorMenu((prev) => !prev);
               setShowStickerPicker(false);
+              setShowGifPicker(false);
             }}
             disabled={readOnly || isControlsHidden}
             title="Not Rengi"
@@ -359,9 +732,89 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
           />
         </div>
 
+        {/* Placed Animated GIFs Layer (Draggable, Corner-Resizable & Hover Delete) */}
+        {note.gifs && note.gifs.length > 0 && (
+          <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden">
+            {note.gifs.map((gif) => {
+              const isDragged = draggedGifId === gif.id;
+              const isBroken = Boolean(failedGifIds[gif.id]);
+
+              return (
+                <motion.div
+                  key={gif.id}
+                  initial={{ scale: 0.72, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: 'spring', stiffness: 340, damping: 24 }}
+                  onPointerDown={(e) => handleGifPointerDown(e, gif)}
+                  style={{
+                    left: `${gif.x}px`,
+                    top: `${gif.y}px`,
+                    width: `${gif.width}px`,
+                    zIndex: isDragged ? 40 : 22,
+                  }}
+                  title={`${gif.title || 'GIF'} (Taşımak için sürükle)`}
+                  className={`gif-element absolute pointer-events-auto cursor-grab active:cursor-grabbing select-none group touch-none rounded-lg overflow-visible ${
+                    isDragged ? 'drop-shadow-2xl scale-[1.02]' : 'drop-shadow-lg'
+                  }`}
+                >
+                  <div className="relative rounded-lg overflow-hidden border border-white/15 bg-black/40 shadow-md">
+                    {isBroken ? (
+                      <div className="w-full h-20 flex flex-col items-center justify-center text-[10px] text-neutral-400 bg-neutral-900/80 px-2 text-center">
+                        <span>GIF yüklenemedi</span>
+                      </div>
+                    ) : (
+                      <img
+                        src={gif.url}
+                        alt={gif.title || 'Animasyonlu GIF'}
+                        referrerPolicy="no-referrer"
+                        draggable={false}
+                        onError={() =>
+                          setFailedGifIds((prev) => ({ ...prev, [gif.id]: true }))
+                        }
+                        className="w-full h-auto max-h-[175px] object-cover block select-none pointer-events-none"
+                      />
+                    )}
+
+                    {/* Subtle GIF tag on hover */}
+                    <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded text-[8px] font-extrabold tracking-wider bg-black/65 text-white/85 backdrop-blur-xs opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                      GIF
+                    </span>
+
+                    {/* Corner resize handle */}
+                    {!readOnly && (
+                      <div
+                        onPointerDown={(e) => handleGifResizePointerDown(e, gif)}
+                        title="Boyutlandır"
+                        className="gif-resize-handle absolute bottom-0 right-0 w-4 h-4 cursor-nwse-resize flex items-end justify-end p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        <div className="w-2 h-2 border-r-2 border-b-2 border-white/80 rounded-br-[2px]" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Quick remove button on hover */}
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      title="GIF'i Sil"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteGif(gif.id);
+                      }}
+                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-neutral-900/90 text-white hover:bg-rose-600 border border-white/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all cursor-pointer shadow-md z-30"
+                    >
+                      <X size={10} strokeWidth={3} />
+                    </button>
+                  )}
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
+
         {/* Placed Stickers Layer (Free Drag & Hover Delete inside note) */}
         {note.stickers && note.stickers.length > 0 && (
-          <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden">
+          <div className="absolute inset-0 pointer-events-none z-25 overflow-hidden">
             {note.stickers.map((stk) => {
               const def = STICKERS.find((s) => s.id === stk.stickerId);
               if (!def) return null;
@@ -375,7 +828,7 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
                     left: `${stk.x}px`,
                     top: `${stk.y}px`,
                     transform: `rotate(${stk.rotation || 0}deg) scale(${stk.scale || 1})`,
-                    zIndex: isCurrentlyDragged ? 40 : 25,
+                    zIndex: isCurrentlyDragged ? 40 : 28,
                   }}
                   className={`sticker-element absolute pointer-events-auto cursor-grab active:cursor-grabbing select-none group touch-none transition-shadow ${
                     isCurrentlyDragged ? 'scale-110 drop-shadow-2xl' : ''
@@ -405,17 +858,28 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
             })}
           </div>
         )}
+
+        {/* Subtle active /kronometre indicator */}
+        {isKronometreCmdActive && !readOnly && (
+          <div
+            className="absolute bottom-1.5 right-2.5 z-30 pointer-events-none inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold bg-black/55 border border-white/10 text-neutral-200 backdrop-blur-sm"
+            style={{ color: theme.primary }}
+          >
+            <Timer className="w-2.5 h-2.5" />
+            <span>Kronometre aktif</span>
+          </div>
+        )}
       </div>
 
       {/* Bottom Text Formatting Toolbar */}
       <div
-        className={`flex items-center justify-between px-2.5 bg-[#17171c] select-none text-neutral-400 overflow-hidden transition-all duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`flex items-center justify-between px-2 bg-[#17171c] select-none text-neutral-400 overflow-hidden transition-all duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isControlsHidden && !readOnly
             ? 'max-h-0 py-0 opacity-0 border-t-0 pointer-events-none'
             : 'max-h-12 py-1.5 opacity-100 border-t border-white/5 pointer-events-auto'
         }`}
       >
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             title="Kalın (Ctrl+B)"
@@ -424,7 +888,7 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
               applyFormat('bold');
             }}
             disabled={readOnly || isControlsHidden}
-            className="w-7 h-7 rounded flex items-center justify-center hover:bg-white/10 hover:text-neutral-200 transition-colors font-bold text-xs cursor-pointer"
+            className="w-[25px] h-7 rounded flex items-center justify-center hover:bg-white/10 hover:text-neutral-200 transition-colors font-bold text-xs cursor-pointer"
           >
             <Bold size={13} strokeWidth={2.8} />
           </button>
@@ -436,7 +900,7 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
               applyFormat('italic');
             }}
             disabled={readOnly || isControlsHidden}
-            className="w-7 h-7 rounded flex items-center justify-center hover:bg-white/10 hover:text-neutral-200 transition-colors italic text-xs cursor-pointer"
+            className="w-[25px] h-7 rounded flex items-center justify-center hover:bg-white/10 hover:text-neutral-200 transition-colors italic text-xs cursor-pointer"
           >
             <Italic size={13} strokeWidth={2.8} />
           </button>
@@ -448,7 +912,7 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
               applyFormat('underline');
             }}
             disabled={readOnly || isControlsHidden}
-            className="w-7 h-7 rounded flex items-center justify-center hover:bg-white/10 hover:text-neutral-200 transition-colors text-xs cursor-pointer"
+            className="w-[25px] h-7 rounded flex items-center justify-center hover:bg-white/10 hover:text-neutral-200 transition-colors text-xs cursor-pointer"
           >
             <Underline size={13} strokeWidth={2.8} />
           </button>
@@ -460,28 +924,51 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
               applyFormat('strikeThrough');
             }}
             disabled={readOnly || isControlsHidden}
-            className="w-7 h-7 rounded flex items-center justify-center hover:bg-white/10 hover:text-neutral-200 transition-colors line-through text-xs font-semibold cursor-pointer"
+            className="w-[25px] h-7 rounded flex items-center justify-center hover:bg-white/10 hover:text-neutral-200 transition-colors line-through text-xs font-semibold cursor-pointer"
           >
             ab
           </button>
 
-          {/* STICKER BUTTON DIRECTLY NEXT TO ab */}
+          {/* STICKER BUTTON */}
           <button
             type="button"
             title="Sticker Ekle"
             onClick={(e) => {
               e.stopPropagation();
               setShowStickerPicker((prev) => !prev);
+              setShowGifPicker(false);
               setShowColorMenu(false);
             }}
             disabled={readOnly || isControlsHidden}
-            className={`w-7 h-7 rounded flex items-center justify-center transition-all cursor-pointer ${
+            className={`w-[26px] h-7 rounded flex items-center justify-center transition-all cursor-pointer ${
               showStickerPicker
                 ? 'bg-amber-400/20 text-amber-300 ring-1 ring-amber-400/40'
                 : 'hover:bg-white/10 hover:text-neutral-200'
             }`}
           >
             <Sticker size={13} strokeWidth={2.4} />
+          </button>
+
+          {/* GIF BUTTON DIRECTLY NEXT TO STICKER BUTTON */}
+          <button
+            type="button"
+            title="Animasyonlu GIF Ara ve Ekle"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowGifPicker((prev) => !prev);
+              setShowStickerPicker(false);
+              setShowColorMenu(false);
+            }}
+            disabled={readOnly || isControlsHidden}
+            className={`h-7 px-1.5 rounded flex items-center justify-center transition-all cursor-pointer ${
+              showGifPicker
+                ? 'bg-cyan-400/20 text-cyan-300 ring-1 ring-cyan-400/40'
+                : 'hover:bg-white/10 hover:text-neutral-200'
+            }`}
+          >
+            <span className="text-[10px] font-black tracking-tight leading-none border border-current/35 rounded px-1 py-[1px]">
+              GIF
+            </span>
           </button>
         </div>
 
@@ -492,10 +979,11 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
             e.stopPropagation();
             setShowColorMenu((prev) => !prev);
             setShowStickerPicker(false);
+            setShowGifPicker(false);
           }}
           disabled={readOnly || isControlsHidden}
           title="Renk Paleti"
-          className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] bg-neutral-800 hover:bg-neutral-700 text-neutral-300 border border-neutral-700/60 transition-colors cursor-pointer"
+          className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] bg-neutral-800 hover:bg-neutral-700 text-neutral-300 border border-neutral-700/60 transition-colors cursor-pointer shrink-0"
         >
           <span
             className="w-2.5 h-2.5 rounded-full inline-block border border-white/20"
@@ -634,6 +1122,144 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
           )}
         </div>
       )}
+
+      {/* Animated GIF Search Picker Popover */}
+      <AnimatePresence>
+        {showGifPicker && !readOnly && (
+          <motion.div
+            initial={{ opacity: 0, y: 8, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            onClick={(e) => e.stopPropagation()}
+            className="gif-picker-popover absolute bottom-11 left-2 right-2 z-40 bg-[#16161d]/96 backdrop-blur-xl border border-white/15 rounded-xl shadow-[0_12px_36px_rgba(0,0,0,0.68)] p-2.5 flex flex-col gap-2 max-h-[255px]"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between pb-1 border-b border-white/10">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-neutral-200">
+                <span className="text-[9px] font-black px-1 py-0.5 rounded bg-cyan-400/20 text-cyan-300 border border-cyan-400/30">
+                  GIF
+                </span>
+                <span>GIF Ara</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGifPicker(false)}
+                className="text-neutral-400 hover:text-white p-0.5 rounded cursor-pointer transition-colors"
+              >
+                <X size={13} />
+              </button>
+            </div>
+
+            {/* Search Input */}
+            <div className="relative flex items-center">
+              <Search size={12} className="absolute left-2.5 text-neutral-500 pointer-events-none" />
+              <input
+                ref={gifSearchInputRef}
+                type="text"
+                value={gifQuery}
+                onChange={(e) => setGifQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter') {
+                    fetchGifs(gifQuery);
+                  } else if (e.key === 'Escape') {
+                    setShowGifPicker(false);
+                  }
+                }}
+                placeholder="GIF ara (ör. kahve, kedi, alkış)..."
+                className="w-full pl-7 pr-6 py-1 rounded-lg bg-black/45 border border-white/12 focus:border-cyan-400/50 text-[11.5px] text-white placeholder:text-neutral-500 focus:outline-none transition-colors"
+              />
+              {gifQuery && (
+                <button
+                  type="button"
+                  onClick={() => setGifQuery('')}
+                  title="Temizle"
+                  className="absolute right-1.5 text-neutral-400 hover:text-white p-0.5 cursor-pointer"
+                >
+                  <X size={11} />
+                </button>
+              )}
+            </div>
+
+            {/* Quick Mood / Category Chips */}
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5 scrollbar-none">
+              {GIF_QUICK_TAGS.map((tag) => {
+                const isSelected = gifQuery.trim().toLowerCase() === tag.query.toLowerCase();
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() => {
+                      setGifQuery(tag.query);
+                      fetchGifs(tag.query);
+                    }}
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-cyan-400/25 text-cyan-300 ring-1 ring-cyan-400/35'
+                        : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
+                    }`}
+                  >
+                    {tag.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Animated GIF Results Grid */}
+            <div className="overflow-y-auto max-h-[138px] pr-0.5">
+              {gifLoading ? (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {Array.from({ length: 6 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="h-14 rounded-lg bg-white/5 animate-pulse flex items-center justify-center"
+                    >
+                      {idx === 1 && <Loader2 size={14} className="animate-spin text-neutral-500" />}
+                    </div>
+                  ))}
+                </div>
+              ) : gifError ? (
+                <div className="py-5 flex flex-col items-center justify-center gap-1.5 text-center">
+                  <span className="text-[11px] text-neutral-400">{gifError}</span>
+                  <button
+                    type="button"
+                    onClick={() => fetchGifs(gifQuery)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 text-[10.5px] text-white cursor-pointer"
+                  >
+                    <RefreshCw size={11} />
+                    <span>Yenile</span>
+                  </button>
+                </div>
+              ) : gifResults.length === 0 ? (
+                <div className="py-6 text-center text-[11px] text-neutral-400">
+                  Sonuç bulunamadı, farklı bir kelime dene.
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {gifResults.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleAddGif(item)}
+                      title={item.title || 'GIF Ekle'}
+                      className="relative h-14 rounded-lg overflow-hidden bg-black/40 border border-white/10 hover:border-cyan-400/60 transition-all duration-150 hover:scale-[1.03] active:scale-95 cursor-pointer group"
+                    >
+                      <img
+                        src={item.previewUrl || item.url}
+                        alt={item.title || 'GIF'}
+                        referrerPolicy="no-referrer"
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 

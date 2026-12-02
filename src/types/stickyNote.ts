@@ -7,6 +7,17 @@ export interface NoteSticker {
   scale?: number; // scale multiplier (default 1)
 }
 
+export interface NoteGif {
+  id: string;
+  url: string;
+  previewUrl?: string;
+  title?: string;
+  x: number;
+  y: number;
+  width: number;
+  height?: number;
+}
+
 export interface StickyNote {
   id: string;
   x: number;
@@ -19,4 +30,5 @@ export interface StickyNote {
   zIndex: number;
   createdAt: number;
   stickers?: NoteSticker[];
+  gifs?: NoteGif[];
 }
