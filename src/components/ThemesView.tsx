@@ -28,7 +28,7 @@ export const ThemesView: React.FC<ThemesViewProps> = ({
   const handleCardClick = (tid: ThemeId) => {
     recordThemeSelection(tid);
     onSelectTheme(tid);
-    if (tid !== 'minecraft') {
+    if (!THEMES[tid]?.videoBackground) {
       playThemeSound(tid);
     }
   };
@@ -77,26 +77,70 @@ export const ThemesView: React.FC<ThemesViewProps> = ({
                 boxShadow: isSelected ? `0 15px 35px -10px ${t.glow}` : undefined,
               }}
             >
-              {/* Preview Gradient Sphere - Wide & Spacious */}
+              {/* Preview Sphere or Video Cover Thumbnail */}
               <div className="relative h-32 sm:h-36 w-full rounded-2xl overflow-hidden mb-5 border border-white/10 flex items-center justify-center">
-                <div
-                  className="absolute inset-0 opacity-80"
-                  style={{ background: t.bgGradient }}
-                />
-                <div
-                  className="w-20 h-20 rounded-full blur-xl opacity-80 transition-transform duration-300 group-hover:scale-125"
-                  style={{ backgroundColor: t.primary }}
-                />
-                <div
-                  className="w-14 h-14 rounded-full blur-lg opacity-70 -ml-6"
-                  style={{ backgroundColor: t.secondary }}
-                />
+                {t.videoBackground ? (
+                  <>
+                    <img
+                      src={t.videoBackground.thumbnailUrl}
+                      alt={t.name}
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (t.videoBackground && img.src !== t.videoBackground.thumbnailFallbackUrl) {
+                          img.src = t.videoBackground.thumbnailFallbackUrl;
+                        }
+                      }}
+                      className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-black/20" />
+                    {t.videoBackground.hasCornerWatermark && (
+                      <>
+                        <div
+                          className="absolute bottom-0 left-0 w-36 h-12 pointer-events-none"
+                          style={{
+                            backdropFilter: 'blur(18px)',
+                            WebkitBackdropFilter: 'blur(18px)',
+                            maskImage:
+                              'radial-gradient(ellipse 90% 85% at 15% 85%, #000 48%, rgba(0,0,0,0.7) 72%, transparent 100%)',
+                            WebkitMaskImage:
+                              'radial-gradient(ellipse 90% 85% at 15% 85%, #000 48%, rgba(0,0,0,0.7) 72%, transparent 100%)',
+                          }}
+                        />
+                        <div className="absolute bottom-2 left-2 px-2.5 py-0.5 bg-white/10 backdrop-blur-md border border-white/15 rounded-full flex items-center gap-1.5 z-10">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: t.primary }}
+                          />
+                          <span className="text-[10px] font-medium tracking-wide text-white/90 whitespace-nowrap">
+                            CountTo Special Theme
+                          </span>
+                        </div>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div
+                      className="absolute inset-0 opacity-80"
+                      style={{ background: t.bgGradient }}
+                    />
+                    <div
+                      className="w-20 h-20 rounded-full blur-xl opacity-80 transition-transform duration-300 group-hover:scale-125"
+                      style={{ backgroundColor: t.primary }}
+                    />
+                    <div
+                      className="w-14 h-14 rounded-full blur-lg opacity-70 -ml-6"
+                      style={{ backgroundColor: t.secondary }}
+                    />
+                  </>
+                )}
                 {/* Sample numbers preview - Guaranteed single line with whitespace-nowrap */}
-                <div className="relative z-10 font-mono-numbers text-2xl sm:text-3xl font-black text-white drop-shadow-md whitespace-nowrap tracking-wide flex items-center justify-center gap-2 select-none">
+                <div className="relative z-10 font-mono-numbers text-2xl sm:text-3xl font-black text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] whitespace-nowrap tracking-wide flex items-center justify-center gap-2 select-none">
                   <span>07</span>
-                  <span className="text-white/40 font-light text-xl sm:text-2xl pb-0.5">:</span>
+                  <span className="text-white/50 font-light text-xl sm:text-2xl pb-0.5">:</span>
                   <span>42</span>
-                  <span className="text-white/40 font-light text-xl sm:text-2xl pb-0.5">:</span>
+                  <span className="text-white/50 font-light text-xl sm:text-2xl pb-0.5">:</span>
                   <span>19</span>
                 </div>
               </div>

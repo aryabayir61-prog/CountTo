@@ -2,6 +2,10 @@ export type CountdownStyle = 'countTo' | 'flip' | 'orbital' | 'kinetic' | 'monol
 
 export type ThemeId = 
   | 'minecraft'
+  | 'huzurlukoy'
+  | 'peantus'
+  | 'kedi'
+  | 'yoasobi'
   | 'aurora' 
   | 'cyber' 
   | 'violet' 
@@ -45,6 +49,14 @@ export type CompletionSoundId =
   | 'harpsichord_shimmer'
   | 'soft_bell';
 
+export interface ThemeVideoConfig {
+  youtubeId: string;
+  startSeconds: number;
+  thumbnailUrl: string;
+  thumbnailFallbackUrl: string;
+  hasCornerWatermark?: boolean;
+}
+
 export interface ThemeConfig {
   id: ThemeId;
   name: string;
@@ -58,6 +70,7 @@ export interface ThemeConfig {
   numberColor: string;
   labelColor: string;
   ringColor: string;
+  videoBackground?: ThemeVideoConfig;
 }
 
 export interface CountdownEvent {

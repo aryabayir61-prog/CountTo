@@ -564,6 +564,26 @@ export function playThemeSound(theme: ThemeId, volume = 0.28) {
         playCosmicSwell(ctx, now, mcNotes, 2200, 2.2, volume, 1.5);
         break;
       }
+      case 'huzurlukoy': {
+        const koyNotes = [146.83, 220.00, 293.66, 370.00, 440.00, 587.33];
+        playCosmicSwell(ctx, now, koyNotes, 2150, 2.2, volume, 1.5);
+        break;
+      }
+      case 'peantus': {
+        const peantusNotes = [130.81, 164.81, 196.00, 261.63, 329.63, 392.00];
+        playCosmicSwell(ctx, now, peantusNotes, 2200, 2.2, volume, 1.45);
+        break;
+      }
+      case 'kedi': {
+        const kediNotes = [174.61, 220.00, 261.63, 349.23, 440.00, 523.25];
+        playCosmicSwell(ctx, now, kediNotes, 2300, 2.2, volume, 1.5);
+        break;
+      }
+      case 'yoasobi': {
+        const yoasobiNotes = [146.83, 220.00, 277.18, 349.23, 440.00, 659.25];
+        playCosmicSwell(ctx, now, yoasobiNotes, 2700, 2.3, volume, 1.5);
+        break;
+      }
       case 'violet': {
         const violetNotes = [146.83, 220.00, 349.23, 523.25, 783.99, 1318.51];
         playCosmicSwell(ctx, now, violetNotes, 2200, 2.6, volume, 1.5);
@@ -755,6 +775,26 @@ export function playWeatherNotificationSound(themeId: ThemeId, volume = 0.24): v
         notes: [261.63, 329.63, 392.00, 523.25, 659.25], // Warm nostalgic Cmaj7
         filterCutoff: 2500,
         q: 2.1,
+      },
+      huzurlukoy: {
+        notes: [220.00, 293.66, 370.00, 440.00, 587.33], // Cozy village Dmaj7
+        filterCutoff: 2450,
+        q: 2.1,
+      },
+      peantus: {
+        notes: [261.63, 329.63, 392.00, 493.88, 587.33], // Jazzy Vince Guaraldi Cmaj9
+        filterCutoff: 2600,
+        q: 2.2,
+      },
+      kedi: {
+        notes: [220.00, 261.63, 349.23, 440.00, 523.25], // Soft purring Fmaj7
+        filterCutoff: 2500,
+        q: 2.1,
+      },
+      yoasobi: {
+        notes: [220.00, 329.63, 440.00, 554.37, 880.00], // Bright neon idol A6/9
+        filterCutoff: 3000,
+        q: 2.5,
       },
       aurora: {
         notes: [277.18, 415.30, 554.37, 830.61, 1108.73], // C#maj9 ethereal shimmer
@@ -987,6 +1027,10 @@ export function playWeatherExitSound(themeId: ThemeId, volume = 0.15): void {
     // Descending harmonic triad tuned to theme root
     const themeExitPitches: Record<ThemeId, [number, number, number]> = {
       minecraft: [659.25, 523.25, 392.00],
+      huzurlukoy: [587.33, 440.00, 293.66],
+      peantus: [587.33, 493.88, 392.00],
+      kedi: [523.25, 440.00, 349.23],
+      yoasobi: [659.25, 554.37, 440.00],
       aurora: [830.61, 554.37, 415.30],
       synthwave: [659.25, 554.37, 440.00],
       cyber: [783.99, 659.25, 523.25],
@@ -1088,6 +1132,50 @@ const THEME_MUSICAL_PROFILES: Record<ThemeId, MusicalThemeProfile> = {
       [49.0, 98.0, 146.83, 196.0, 246.94],
     ],
     filterCutoff: 1100,
+  },
+  huzurlukoy: {
+    bpm: 50,
+    pulseFreq: 54,
+    chords: [
+      [73.42, 110.0, 146.83, 220.0, 293.66],
+      [49.0, 98.0, 146.83, 196.0, 246.94],
+      [55.0, 110.0, 164.81, 220.0, 277.18],
+      [65.41, 130.81, 196.0, 246.94, 293.66],
+    ],
+    filterCutoff: 1080,
+  },
+  peantus: {
+    bpm: 54,
+    pulseFreq: 58,
+    chords: [
+      [65.41, 130.81, 196.0, 246.94, 329.63],
+      [55.0, 110.0, 164.81, 220.0, 293.66],
+      [73.42, 110.0, 174.61, 220.0, 261.63],
+      [49.0, 98.0, 146.83, 196.0, 293.66],
+    ],
+    filterCutoff: 1150,
+  },
+  kedi: {
+    bpm: 52,
+    pulseFreq: 56,
+    chords: [
+      [43.65, 87.31, 130.81, 174.61, 220.0],
+      [65.41, 130.81, 196.0, 261.63, 329.63],
+      [58.27, 116.54, 174.61, 220.0, 293.66],
+      [55.0, 110.0, 164.81, 220.0, 261.63],
+    ],
+    filterCutoff: 1120,
+  },
+  yoasobi: {
+    bpm: 60,
+    pulseFreq: 60,
+    chords: [
+      [55.0, 110.0, 164.81, 246.94, 329.63],
+      [43.65, 87.31, 130.81, 196.0, 261.63],
+      [49.0, 98.0, 146.83, 220.0, 293.66],
+      [65.41, 130.81, 196.0, 261.63, 329.63],
+    ],
+    filterCutoff: 1350,
   },
   violet: {
     // Kozmik Menekşe: Dm9 -> Bbmaj7 -> Cadd9 -> Am7 (Uzun ve derin uzay akor dalgası)

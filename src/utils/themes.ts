@@ -14,6 +14,94 @@ export const THEMES: Record<ThemeId, ThemeConfig> = {
     numberColor: 'text-neutral-100',
     labelColor: 'text-emerald-200/75',
     ringColor: '#4ade80',
+    videoBackground: {
+      youtubeId: 'yJ6Lbsmb1lY',
+      startSeconds: 4,
+      thumbnailUrl: 'https://i.ytimg.com/vi/yJ6Lbsmb1lY/maxres2.jpg',
+      thumbnailFallbackUrl: 'https://i.ytimg.com/vi/yJ6Lbsmb1lY/hq2.jpg',
+    },
+  },
+  huzurlukoy: {
+    id: 'huzurlukoy',
+    name: 'Huzurlu Köy',
+    primary: '#fbbf24',      // warm village lantern amber
+    secondary: '#86efac',    // meadow green-300
+    glow: 'rgba(251, 191, 36, 0.28)',
+    bgGradient: 'radial-gradient(ellipse at 50% 20%, rgba(251, 191, 36, 0.14) 0%, rgba(16, 14, 8, 0.98) 70%)',
+    cardBg: 'rgba(24, 20, 12, 0.68)',
+    cardBorder: 'rgba(251, 191, 36, 0.24)',
+    textAccent: 'text-amber-300',
+    numberColor: 'text-neutral-100',
+    labelColor: 'text-amber-200/75',
+    ringColor: '#fbbf24',
+    videoBackground: {
+      youtubeId: '6H-PLF2CR18',
+      startSeconds: 4,
+      thumbnailUrl: 'https://i.ytimg.com/vi/6H-PLF2CR18/maxres2.jpg',
+      thumbnailFallbackUrl: 'https://i.ytimg.com/vi/6H-PLF2CR18/hq2.jpg',
+      hasCornerWatermark: true,
+    },
+  },
+  peantus: {
+    id: 'peantus',
+    name: 'Peantus',
+    primary: '#f59e0b',      // warm autumn amber-500
+    secondary: '#fde68a',    // soft buttercream yellow
+    glow: 'rgba(245, 158, 11, 0.28)',
+    bgGradient: 'radial-gradient(ellipse at 50% 20%, rgba(245, 158, 11, 0.14) 0%, rgba(20, 14, 7, 0.98) 70%)',
+    cardBg: 'rgba(28, 20, 10, 0.68)',
+    cardBorder: 'rgba(245, 158, 11, 0.24)',
+    textAccent: 'text-amber-400',
+    numberColor: 'text-neutral-100',
+    labelColor: 'text-amber-200/75',
+    ringColor: '#f59e0b',
+    videoBackground: {
+      youtubeId: 'zF5NN3PBq1Y',
+      startSeconds: 0,
+      thumbnailUrl: 'https://i.ytimg.com/vi/zF5NN3PBq1Y/maxresdefault.jpg',
+      thumbnailFallbackUrl: 'https://i.ytimg.com/vi/zF5NN3PBq1Y/hqdefault.jpg',
+    },
+  },
+  kedi: {
+    id: 'kedi',
+    name: 'Kedi',
+    primary: '#fb7185',      // soft cozy rose-400
+    secondary: '#fdba74',    // warm ginger orange-300
+    glow: 'rgba(251, 113, 133, 0.28)',
+    bgGradient: 'radial-gradient(ellipse at 50% 20%, rgba(251, 113, 133, 0.14) 0%, rgba(22, 10, 14, 0.98) 70%)',
+    cardBg: 'rgba(30, 15, 20, 0.68)',
+    cardBorder: 'rgba(251, 113, 133, 0.24)',
+    textAccent: 'text-rose-300',
+    numberColor: 'text-neutral-100',
+    labelColor: 'text-rose-200/75',
+    ringColor: '#fb7185',
+    videoBackground: {
+      youtubeId: 'BYTxPFj44uo',
+      startSeconds: 18,
+      thumbnailUrl: 'https://i.ytimg.com/vi/BYTxPFj44uo/maxresdefault.jpg',
+      thumbnailFallbackUrl: 'https://i.ytimg.com/vi/BYTxPFj44uo/hqdefault.jpg',
+    },
+  },
+  yoasobi: {
+    id: 'yoasobi',
+    name: 'Yoasobi',
+    primary: '#ec4899',      // vibrant idol magenta pink-500
+    secondary: '#a855f7',    // neon violet-500
+    glow: 'rgba(236, 72, 153, 0.30)',
+    bgGradient: 'radial-gradient(ellipse at 50% 20%, rgba(236, 72, 153, 0.16) 0%, rgba(24, 8, 18, 0.98) 70%)',
+    cardBg: 'rgba(32, 12, 24, 0.68)',
+    cardBorder: 'rgba(236, 72, 153, 0.26)',
+    textAccent: 'text-pink-400',
+    numberColor: 'text-neutral-100',
+    labelColor: 'text-pink-200/75',
+    ringColor: '#ec4899',
+    videoBackground: {
+      youtubeId: 'R9W-qJsTgsI',
+      startSeconds: 0,
+      thumbnailUrl: 'https://i.ytimg.com/vi/R9W-qJsTgsI/maxresdefault.jpg',
+      thumbnailFallbackUrl: 'https://i.ytimg.com/vi/R9W-qJsTgsI/hqdefault.jpg',
+      hasCornerWatermark: true,
+    },
   },
   aurora: {
     id: 'aurora',

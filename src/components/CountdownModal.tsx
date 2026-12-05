@@ -530,11 +530,21 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                               : 'border-white/10 bg-black/30 text-neutral-400 hover:border-white/20'
                           }`}
                         >
-                          <div
-                            className="w-3.5 h-3.5 rounded-full shrink-0 shadow-xs"
-                            style={{ backgroundColor: t.primary }}
-                          />
-                          <span className="text-xs truncate font-medium">{t.name.split(' ')[0]}</span>
+                          {t.videoBackground ? (
+                            <img
+                              src={t.videoBackground.thumbnailFallbackUrl}
+                              alt={t.name}
+                              className="w-5 h-3.5 rounded-sm object-cover shrink-0 border border-white/15"
+                            />
+                          ) : (
+                            <div
+                              className="w-3.5 h-3.5 rounded-full shrink-0 shadow-xs"
+                              style={{ backgroundColor: t.primary }}
+                            />
+                          )}
+                          <span className="text-xs truncate font-medium">
+                            {t.videoBackground ? t.name : t.name.split(' ')[0]}
+                          </span>
                         </button>
                       );
                     })}

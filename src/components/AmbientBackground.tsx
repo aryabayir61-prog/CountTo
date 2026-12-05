@@ -1,17 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ThemeConfig } from '../types/countdown';
 
-const MINECRAFT_VIDEO_ID = 'yJ6Lbsmb1lY';
-const MINECRAFT_START_SECONDS = 4;
-
 interface AmbientBackgroundProps {
   theme: ThemeConfig;
+  isFullscreen?: boolean;
 }
 
 export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({ 
-  theme 
+  theme,
+  isFullscreen = false,
 }) => {
-  const isMinecraft = theme.id === 'minecraft';
+  const videoConfig = theme.videoBackground;
+  const videoId = videoConfig?.youtubeId ?? null;
+  const startSeconds = videoConfig?.startSeconds ?? 0;
+  const hasCornerWatermark = Boolean(videoConfig?.hasCornerWatermark);
+  const hasVideo = Boolean(videoId);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ytContainerRef = useRef<HTMLDivElement | null>(null);
   const ytPlayerRef = useRef<any>(null);
@@ -94,9 +98,9 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
     };
   }, [theme.primary]);
 
-  // Minecraft YouTube Video Background (Mandatory 0:04 start, Sound On by default, No toggle button)
+  // YouTube Video Background for Video Themes (No captions/UI clues, Sound On by default, Exact start timestamp)
   useEffect(() => {
-    if (!isMinecraft) {
+    if (!videoId) {
       setIsVideoReady(false);
       return;
     }
@@ -104,9 +108,34 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
     let isDisposed = false;
     let apiPollTimer: number | null = null;
     let guardTimer: number | null = null;
+    let revealTimer: number | null = null;
+    let hasRevealed = false;
     let unlockListenersAttached = false;
     enforceStartRef.current = true;
     setIsVideoReady(false);
+
+    const stripYouTubeCaptions = (p: any) => {
+      try {
+        p?.unloadModule?.('captions');
+        p?.unloadModule?.('cc');
+        p?.setOption?.('captions', 'track', {});
+        p?.setOption?.('cc', 'track', {});
+      } catch {
+        // Ignore if module isn't loaded
+      }
+    };
+
+    const scheduleVideoReveal = () => {
+      if (hasRevealed || revealTimer || isDisposed) return;
+      // Wait for YouTube's initial title/logo overlay fade-out before revealing
+      revealTimer = window.setTimeout(() => {
+        revealTimer = null;
+        if (!isDisposed) {
+          hasRevealed = true;
+          setIsVideoReady(true);
+        }
+      }, 2800);
+    };
 
     const detachUnlockListeners = () => {
       if (!unlockListenersAttached) return;
@@ -119,11 +148,14 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       const p = ytPlayerRef.current;
       if (!p || isDisposed) return;
       try {
+        stripYouTubeCaptions(p);
         p.unMute?.();
         p.setVolume?.(100);
-        const cur = p.getCurrentTime?.();
-        if (typeof cur === 'number' && cur < MINECRAFT_START_SECONDS - 0.25) {
-          p.seekTo?.(MINECRAFT_START_SECONDS, true);
+        if (startSeconds > 0) {
+          const cur = p.getCurrentTime?.();
+          if (typeof cur === 'number' && cur < startSeconds - 0.25) {
+            p.seekTo?.(startSeconds, true);
+          }
         }
         const st = p.getPlayerState?.();
         if (st !== 1) {
@@ -160,7 +192,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
 
       try {
         ytPlayerRef.current = new window.YT.Player(targetEl, {
-          videoId: MINECRAFT_VIDEO_ID,
+          videoId,
           width: '100%',
           height: '100%',
           playerVars: {
@@ -168,11 +200,13 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
             controls: 0,
             disablekb: 1,
             fs: 0,
+            cc_load_policy: 0,
             iv_load_policy: 3,
             modestbranding: 1,
             playsinline: 1,
             rel: 0,
-            start: MINECRAFT_START_SECONDS,
+            showinfo: 0,
+            start: startSeconds,
             mute: 0,
             origin: currentOrigin,
             enablejsapi: 1,
@@ -187,58 +221,73 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
                 iframe.setAttribute('aria-hidden', 'true');
                 iframe.style.pointerEvents = 'none';
               }
+              stripYouTubeCaptions(p);
               try {
                 p.unMute?.();
                 p.setVolume?.(100);
-                p.seekTo?.(MINECRAFT_START_SECONDS, true);
+                if (startSeconds > 0) {
+                  p.seekTo?.(startSeconds, true);
+                }
                 p.playVideo?.();
               } catch {
                 // Ignore
               }
-              // Attach unlock fallback in case cold page load lacked a user gesture for unmuted autoplay
               attachUnlockListeners();
+            },
+            onApiChange: (ev: any) => {
+              if (isDisposed) return;
+              stripYouTubeCaptions(ev.target);
             },
             onStateChange: (ev: any) => {
               if (isDisposed) return;
               const p = ev.target;
+              stripYouTubeCaptions(p);
 
               if (ev.data === 1) {
                 // Playing
-                setIsVideoReady(true);
                 try {
                   if (p.isMuted?.()) {
                     p.unMute?.();
                   }
                   p.setVolume?.(100);
-                  const cur = p.getCurrentTime?.();
-                  if (
-                    enforceStartRef.current ||
-                    (typeof cur === 'number' && cur < MINECRAFT_START_SECONDS - 0.4)
-                  ) {
-                    enforceStartRef.current = false;
-                    if (typeof cur === 'number' && cur < MINECRAFT_START_SECONDS - 0.15) {
-                      p.seekTo?.(MINECRAFT_START_SECONDS, true);
+                  if (startSeconds > 0) {
+                    const cur = p.getCurrentTime?.();
+                    if (
+                      enforceStartRef.current ||
+                      (typeof cur === 'number' && cur < startSeconds - 0.4)
+                    ) {
+                      enforceStartRef.current = false;
+                      if (typeof cur === 'number' && cur < startSeconds - 0.15) {
+                        p.seekTo?.(startSeconds, true);
+                      }
                     }
+                  } else {
+                    enforceStartRef.current = false;
                   }
                   if (!p.isMuted?.()) {
                     detachUnlockListeners();
                   }
+                  scheduleVideoReveal();
                 } catch {
                   // Ignore
                 }
               } else if (ev.data === 0) {
-                // Ended: strictly loop back to 0:04 (never 0:00)
+                // Ended fallback: immediately seek back to startSeconds
                 enforceStartRef.current = true;
                 try {
                   p.unMute?.();
                   p.setVolume?.(100);
-                  p.seekTo?.(MINECRAFT_START_SECONDS, true);
+                  p.seekTo?.(startSeconds, true);
                   p.playVideo?.();
                 } catch {
                   // Ignore
                 }
               } else if (ev.data === -1 || ev.data === 2) {
-                // Unstarted or paused (e.g. autoplay with sound blocked before gesture)
+                // Unstarted or paused: hide paused YouTube UI and wait for gesture unlock
+                if (ev.data === 2 && hasRevealed) {
+                  setIsVideoReady(false);
+                  hasRevealed = false;
+                }
                 attachUnlockListeners();
               }
             },
@@ -249,16 +298,27 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       }
     };
 
-    // Continuous safeguard enforcing >= 0:04 playback & seamless 0:04 loop
+    // Continuous safeguard: kills captions, keeps startSeconds floor, and loops before end-screen appears
     guardTimer = window.setInterval(() => {
       const p = ytPlayerRef.current;
       if (!p || isDisposed) return;
+      stripYouTubeCaptions(p);
       try {
         const st = p.getPlayerState?.();
         if (st === 1) {
           const cur = p.getCurrentTime?.();
-          if (typeof cur === 'number' && cur < MINECRAFT_START_SECONDS - 0.45) {
-            p.seekTo?.(MINECRAFT_START_SECONDS, true);
+          const dur = p.getDuration?.();
+          if (startSeconds > 0 && typeof cur === 'number' && cur < startSeconds - 0.45) {
+            p.seekTo?.(startSeconds, true);
+          } else if (
+            typeof dur === 'number' &&
+            dur > startSeconds + 4 &&
+            typeof cur === 'number' &&
+            cur >= dur - 0.8
+          ) {
+            // Loop cleanly right before video ends so YouTube end-screen cards never flash
+            enforceStartRef.current = true;
+            p.seekTo?.(startSeconds, true);
           }
           if (p.isMuted?.()) {
             p.unMute?.();
@@ -266,13 +326,13 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
           }
         } else if (st === 0) {
           enforceStartRef.current = true;
-          p.seekTo?.(MINECRAFT_START_SECONDS, true);
+          p.seekTo?.(startSeconds, true);
           p.playVideo?.();
         }
       } catch {
         // Ignore
       }
-    }, 350);
+    }, 250);
 
     if (window.YT && window.YT.Player) {
       mountPlayer();
@@ -309,6 +369,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       detachUnlockListeners();
       if (apiPollTimer) window.clearInterval(apiPollTimer);
       if (guardTimer) window.clearInterval(guardTimer);
+      if (revealTimer) window.clearTimeout(revealTimer);
       if (ytPlayerRef.current) {
         try {
           ytPlayerRef.current.stopVideo?.();
@@ -323,42 +384,82 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       }
       setIsVideoReady(false);
     };
-  }, [isMinecraft]);
+  }, [videoId, startSeconds]);
 
   return (
     <div className="fixed inset-0 pointer-events-none overflow-hidden z-0 transition-opacity duration-1000 opacity-100">
-      {/* Base theme gradient (kept subtle behind Minecraft video as fallback while loading) */}
+      {/* Base theme gradient (kept behind video as fallback while loading) */}
       <div
         className={`absolute inset-0 transition-all duration-1000 ${
-          isMinecraft ? 'opacity-100' : 'opacity-90'
+          hasVideo ? 'opacity-100' : 'opacity-90'
         }`}
         style={{
           background: theme.bgGradient,
         }}
       />
 
-      {/* Fullscreen Full-Bleed Minecraft YouTube Background */}
-      {isMinecraft && (
+      {/* Fullscreen Full-Bleed Video Background */}
+      {hasVideo && (
         <div
           className={`absolute inset-0 pointer-events-none overflow-hidden transition-opacity duration-700 ${
             isVideoReady ? 'opacity-100' : 'opacity-0'
           }`}
         >
           <div
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none overflow-hidden"
             style={{
               width: 'max(100vw, 177.78vh)',
               height: 'max(100vh, 56.25vw)',
             }}
           >
-            <div ref={ytContainerRef} className="w-full h-full pointer-events-none" />
+            {/* 14% overscan crops top title bar, Watch Later, bottom YouTube watermark, and edge captions */}
+            <div
+              ref={ytContainerRef}
+              className="w-full h-full pointer-events-none scale-[1.14]"
+            />
+
+            {/* Seamless Feathered Corner Blur masking creator watermarks invisibly */}
+            {hasCornerWatermark && (
+              <div
+                className="absolute bottom-0 left-0 pointer-events-none w-[28%] min-w-[320px] h-[14%] min-h-[104px]"
+                style={{
+                  backdropFilter: 'blur(42px) brightness(0.96)',
+                  WebkitBackdropFilter: 'blur(42px) brightness(0.96)',
+                  maskImage:
+                    'radial-gradient(ellipse 90% 85% at 15% 85%, #000 45%, rgba(0,0,0,0.75) 68%, transparent 100%)',
+                  WebkitMaskImage:
+                    'radial-gradient(ellipse 90% 85% at 15% 85%, #000 45%, rgba(0,0,0,0.75) 68%, transparent 100%)',
+                }}
+              />
+            )}
           </div>
+
+          {/* CountTo Special Theme Badge positioned cleanly inside viewport corner */}
+          {hasCornerWatermark && (
+            <div
+              className={`fixed left-6 pointer-events-none flex items-center gap-2 px-3 py-1 rounded-full border border-white/15 bg-white/[0.07] backdrop-blur-xl shadow-sm transition-all duration-300 ${
+                isFullscreen ? 'bottom-5' : 'bottom-[54px]'
+              }`}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{
+                  backgroundColor: theme.primary,
+                  boxShadow: `0 0 8px ${theme.primary}`,
+                }}
+              />
+              <span className="text-[11px] font-medium tracking-wide text-white/85 whitespace-nowrap">
+                CountTo Special Theme
+              </span>
+            </div>
+          )}
+
           {/* Contrast scrim preserving video depth while keeping CountTo digits crisp */}
           <div
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                'radial-gradient(ellipse at 50% 45%, rgba(4, 10, 7, 0.28) 0%, rgba(4, 10, 7, 0.58) 100%)',
+                'radial-gradient(ellipse at 50% 45%, rgba(4, 10, 7, 0.24) 0%, rgba(4, 10, 7, 0.54) 100%)',
             }}
           />
         </div>
@@ -369,21 +470,21 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
         className="absolute -top-[25vw] left-1/2 -translate-x-1/2 w-[75vw] h-[75vw] rounded-full blur-[140px] pointer-events-none transition-all duration-1000 ease-out"
         style={{ 
           backgroundColor: theme.primary,
-          opacity: isMinecraft ? 0.1 : 0.22,
+          opacity: hasVideo ? 0.1 : 0.22,
         }}
       />
       <div
         className="absolute -bottom-[20vw] right-[10vw] w-[55vw] h-[55vw] rounded-full blur-[120px] pointer-events-none transition-all duration-1000 ease-out"
         style={{ 
           backgroundColor: theme.secondary,
-          opacity: isMinecraft ? 0.08 : 0.16,
+          opacity: hasVideo ? 0.08 : 0.16,
         }}
       />
 
       {/* Micro-mesh Grid Pattern for subtle depth */}
       <div 
         className={`absolute inset-0 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:24px_24px] ${
-          isMinecraft ? 'opacity-[0.015]' : 'opacity-[0.03]'
+          hasVideo ? 'opacity-[0.015]' : 'opacity-[0.03]'
         }`} 
       />
 
@@ -391,7 +492,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       <canvas
         ref={canvasRef}
         className={`absolute inset-0 w-full h-full transition-opacity duration-700 ${
-          isMinecraft ? 'opacity-45' : 'opacity-100'
+          hasVideo ? 'opacity-45' : 'opacity-100'
         }`}
       />
     </div>

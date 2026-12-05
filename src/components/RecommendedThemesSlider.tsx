@@ -41,7 +41,9 @@ export const RecommendedThemesSlider: React.FC<RecommendedThemesSliderProps> = (
   const handleApplyTheme = (themeId: ThemeId) => {
     recordThemeSelection(themeId);
     onSelectTheme(themeId);
-    playThemeSound(themeId);
+    if (!THEMES[themeId]?.videoBackground) {
+      playThemeSound(themeId);
+    }
   };
 
   // Helper to calculate relative offset for circular wrapping
@@ -136,26 +138,73 @@ export const RecommendedThemesSlider: React.FC<RecommendedThemesSliderProps> = (
                   filter,
                 }}
               >
-                {/* Preview Gradient Sphere - EXACT MATCH TO BOTTOM CARDS */}
+                {/* Preview Sphere or Video Cover Thumbnail */}
                 <div className="relative h-28 sm:h-34 w-full rounded-2xl overflow-hidden mb-4 sm:mb-5 border border-white/10 flex items-center justify-center">
-                  <div
-                    className="absolute inset-0 opacity-80 transition-transform duration-500"
-                    style={{ background: themeConfig.bgGradient }}
-                  />
-                  <div
-                    className="w-20 h-20 rounded-full blur-xl opacity-80 transition-transform duration-300 group-hover:scale-125"
-                    style={{ backgroundColor: themeConfig.primary }}
-                  />
-                  <div
-                    className="w-14 h-14 rounded-full blur-lg opacity-70 -ml-6"
-                    style={{ backgroundColor: themeConfig.secondary }}
-                  />
+                  {themeConfig.videoBackground ? (
+                    <>
+                      <img
+                        src={themeConfig.videoBackground.thumbnailUrl}
+                        alt={themeConfig.name}
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (
+                            themeConfig.videoBackground &&
+                            img.src !== themeConfig.videoBackground.thumbnailFallbackUrl
+                          ) {
+                            img.src = themeConfig.videoBackground.thumbnailFallbackUrl;
+                          }
+                        }}
+                        className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        loading="lazy"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-black/20" />
+                      {themeConfig.videoBackground.hasCornerWatermark && (
+                        <>
+                          <div
+                            className="absolute bottom-0 left-0 w-36 h-12 pointer-events-none"
+                            style={{
+                              backdropFilter: 'blur(18px)',
+                              WebkitBackdropFilter: 'blur(18px)',
+                              maskImage:
+                                'radial-gradient(ellipse 90% 85% at 15% 85%, #000 48%, rgba(0,0,0,0.7) 72%, transparent 100%)',
+                              WebkitMaskImage:
+                                'radial-gradient(ellipse 90% 85% at 15% 85%, #000 48%, rgba(0,0,0,0.7) 72%, transparent 100%)',
+                            }}
+                          />
+                          <div className="absolute bottom-2 left-2 px-2.5 py-0.5 bg-white/10 backdrop-blur-md border border-white/15 rounded-full flex items-center gap-1.5 z-10">
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: themeConfig.primary }}
+                            />
+                            <span className="text-[10px] font-medium tracking-wide text-white/90 whitespace-nowrap">
+                              CountTo Special Theme
+                            </span>
+                          </div>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div
+                        className="absolute inset-0 opacity-80 transition-transform duration-500"
+                        style={{ background: themeConfig.bgGradient }}
+                      />
+                      <div
+                        className="w-20 h-20 rounded-full blur-xl opacity-80 transition-transform duration-300 group-hover:scale-125"
+                        style={{ backgroundColor: themeConfig.primary }}
+                      />
+                      <div
+                        className="w-14 h-14 rounded-full blur-lg opacity-70 -ml-6"
+                        style={{ backgroundColor: themeConfig.secondary }}
+                      />
+                    </>
+                  )}
                   {/* Sample numbers preview */}
-                  <div className="relative z-10 font-mono-numbers text-2xl sm:text-3xl font-black text-white drop-shadow-md whitespace-nowrap tracking-wide flex items-center justify-center gap-2 select-none">
+                  <div className="relative z-10 font-mono-numbers text-2xl sm:text-3xl font-black text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] whitespace-nowrap tracking-wide flex items-center justify-center gap-2 select-none">
                     <span>07</span>
-                    <span className="text-white/40 font-light text-xl sm:text-2xl pb-0.5">:</span>
+                    <span className="text-white/50 font-light text-xl sm:text-2xl pb-0.5">:</span>
                     <span>42</span>
-                    <span className="text-white/40 font-light text-xl sm:text-2xl pb-0.5">:</span>
+                    <span className="text-white/50 font-light text-xl sm:text-2xl pb-0.5">:</span>
                     <span>19</span>
                   </div>
                 </div>

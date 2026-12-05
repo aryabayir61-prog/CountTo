@@ -32,16 +32,12 @@ import { StickyNotesLayer } from './components/StickyNotesLayer';
 import { IntroducingCountToView } from './components/IntroducingCountToView';
 import { ArcadeEasterEggModal } from './components/ArcadeEasterEggModal';
 import { NewYearSnowOverlay } from './components/NewYearSnowOverlay';
-import { CornerGiftBoxWidget } from './components/CornerGiftBoxWidget';
-import { GiftStudioModal } from './components/GiftStudioModal';
-import { GiftBoxData } from './types/giftBox';
 import { getRealUserCoordinates, fetchRealWeather, RealWeatherNotification } from './utils/weatherService';
 import { musicAudioEngine } from './utils/musicAudioEngine';
 import { musicPipService } from './utils/musicPipService';
 
 const STORAGE_KEY = 'contto_saved_events_v1';
 const SOUND_KEY = 'contto_sound_enabled';
-const GIFT_STORAGE_KEY = 'countto_saved_gift_box_v1';
 
 const isBestExperiencePage = () => {
   if (typeof window === 'undefined') return false;
@@ -183,33 +179,6 @@ export default function App() {
   const [logoBurstOrigin, setLogoBurstOrigin] = useState<{ x: number; y: number } | null>(null);
   const [isArcadeOpen, setIsArcadeOpen] = useState<boolean>(false);
   const arcadeBurstTimerRef = useRef<number | null>(null);
-  const [savedGift, setSavedGift] = useState<GiftBoxData | null>(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const raw = localStorage.getItem(GIFT_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as GiftBoxData;
-        if (parsed && typeof parsed.id === 'string' && typeof parsed.name === 'string') {
-          return parsed;
-        }
-      }
-    } catch {
-      // Ignore malformed stored gift box
-    }
-    return null;
-  });
-  const [giftModalOpen, setGiftModalOpen] = useState<boolean>(false);
-  const [giftModalMode, setGiftModalMode] = useState<'craft' | 'unwrap'>('craft');
-
-  const handleSaveGift = useCallback((gift: GiftBoxData) => {
-    setSavedGift(gift);
-    try {
-      localStorage.setItem(GIFT_STORAGE_KEY, JSON.stringify(gift));
-    } catch {
-      // Ignore storage quota errors
-    }
-    setGiftModalOpen(false);
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -341,22 +310,24 @@ export default function App() {
     }
   }, [ambientEnabled]);
 
-  // Infinite ambient sound lifecycle (muted/stopped while Minecraft video theme is active)
+  // Infinite ambient sound lifecycle (muted/stopped while any video theme is active)
+  const hasVideoTheme = Boolean(currentTheme.videoBackground);
+
   useEffect(() => {
-    if (ambientEnabled && activeEvent.theme !== 'minecraft') {
+    if (ambientEnabled && !hasVideoTheme) {
       startAmbientMusic(activeEvent.theme);
     } else {
       stopAmbientMusic();
     }
-  }, [ambientEnabled, activeEvent.theme]);
+  }, [ambientEnabled, activeEvent.theme, hasVideoTheme]);
 
-  // Disable and pause CountTo music playback whenever Minecraft theme is active
+  // Disable and pause CountTo music playback whenever a video theme is active
   useEffect(() => {
-    if (activeEvent.theme === 'minecraft') {
+    if (hasVideoTheme) {
       musicAudioEngine.pause();
       musicPipService.exitPictureInPicture();
     }
-  }, [activeEvent.theme]);
+  }, [hasVideoTheme]);
 
   // Fullscreen event listener
   useEffect(() => {
@@ -518,7 +489,7 @@ export default function App() {
     setEvents((prev) =>
       prev.map((e) => (e.id === activeEvent.id ? { ...e, theme: newTheme } : e))
     );
-    if (newTheme !== 'minecraft') {
+    if (!THEMES[newTheme]?.videoBackground) {
       playThemeSound(newTheme);
     }
   };
@@ -591,11 +562,6 @@ export default function App() {
 
       // Ignore default system shortcuts with Ctrl / Meta / Alt
       if (e.ctrlKey || e.metaKey || e.altKey) {
-        return;
-      }
-
-      // Let GiftStudioModal handle its own Escape and suppress global shortcuts while open
-      if (giftModalOpen) {
         return;
       }
 
@@ -723,7 +689,6 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
-    giftModalOpen,
     isIntroducingOpen,
     isShortcutsOpen,
     isModalOpen,
@@ -741,7 +706,7 @@ export default function App() {
   return (
     <div className={`min-h-screen relative flex flex-col selection:bg-cyan-500/20 selection:text-cyan-300 ${isFullscreen ? 'h-screen overflow-hidden' : ''}`}>
       {/* Dynamic Animated Ambient Canvas & Mesh */}
-      <AmbientBackground theme={currentTheme} />
+      <AmbientBackground theme={currentTheme} isFullscreen={isFullscreen} />
 
       {/* Top Bar Contract (hidden in fullscreen cinema mode for ultimate immersion) */}
       {!isFullscreen && (
@@ -927,30 +892,6 @@ export default function App() {
 
       {/* One-time 1-minute New Year atmospheric snowfall across CountTo */}
       <NewYearSnowOverlay />
-
-      {/* Bottom-right New Year Gift Box Corner Widget */}
-      {!isFullscreen && !isFocusMode && (
-        <CornerGiftBoxWidget
-          savedGift={savedGift}
-          onOpenGiftOrStudio={() => {
-            setGiftModalMode(savedGift ? 'unwrap' : 'craft');
-            setGiftModalOpen(true);
-          }}
-          onEditGift={() => {
-            setGiftModalMode('craft');
-            setGiftModalOpen(true);
-          }}
-        />
-      )}
-
-      {/* Fullscreen Gift Box Studio & Unwrap Ceremony */}
-      <GiftStudioModal
-        isOpen={giftModalOpen}
-        initialMode={giftModalMode}
-        savedGift={savedGift}
-        onSaveGift={handleSaveGift}
-        onClose={() => setGiftModalOpen(false)}
-      />
 
       {/* Flying Dot Charge-to-Explosion Overlay */}
       <AnimatePresence>
