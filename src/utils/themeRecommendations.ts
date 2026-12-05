@@ -40,6 +40,7 @@ export const THEME_CLUSTERS: Record<ThemeId, ThemeCluster> = {
   sage: 'zen',
   matcha: 'zen',
   eucalyptus: 'zen',
+  minecraft: 'zen',
 };
 
 // Natural circadian baseline affinities across 4 diurnal phases

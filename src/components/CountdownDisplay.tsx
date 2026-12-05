@@ -730,8 +730,10 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                 <span>Düzenle</span>
               </button>
 
-              {/* Floating Music Widget Button & Pop-up */}
-              <FloatingMusicWidget themePrimary={theme.primary} />
+              {/* Floating Music Widget Button & Pop-up (Hidden when Minecraft video theme is active) */}
+              {theme.id !== 'minecraft' && (
+                <FloatingMusicWidget themePrimary={theme.primary} />
+              )}
 
               {/* Picture-in-Picture / Floating Mode Button */}
               {onTogglePiP && (

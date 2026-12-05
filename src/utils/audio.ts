@@ -559,6 +559,11 @@ export function playThemeSound(theme: ThemeId, volume = 0.28) {
     const now = ctx.currentTime;
 
     switch (theme) {
+      case 'minecraft': {
+        const mcNotes = [130.81, 196.00, 261.63, 329.63, 440.00, 523.25];
+        playCosmicSwell(ctx, now, mcNotes, 2200, 2.2, volume, 1.5);
+        break;
+      }
       case 'violet': {
         const violetNotes = [146.83, 220.00, 349.23, 523.25, 783.99, 1318.51];
         playCosmicSwell(ctx, now, violetNotes, 2200, 2.6, volume, 1.5);
@@ -746,6 +751,11 @@ export function playWeatherNotificationSound(themeId: ThemeId, volume = 0.24): v
 
     // 5-voice rich celestial chord charts tuned per theme
     const themeChordMap: Record<ThemeId, { notes: number[]; filterCutoff: number; q: number }> = {
+      minecraft: {
+        notes: [261.63, 329.63, 392.00, 523.25, 659.25], // Warm nostalgic Cmaj7
+        filterCutoff: 2500,
+        q: 2.1,
+      },
       aurora: {
         notes: [277.18, 415.30, 554.37, 830.61, 1108.73], // C#maj9 ethereal shimmer
         filterCutoff: 2900,
@@ -976,6 +986,7 @@ export function playWeatherExitSound(themeId: ThemeId, volume = 0.15): void {
 
     // Descending harmonic triad tuned to theme root
     const themeExitPitches: Record<ThemeId, [number, number, number]> = {
+      minecraft: [659.25, 523.25, 392.00],
       aurora: [830.61, 554.37, 415.30],
       synthwave: [659.25, 554.37, 440.00],
       cyber: [783.99, 659.25, 523.25],
@@ -1067,6 +1078,17 @@ interface MusicalThemeProfile {
 }
 
 const THEME_MUSICAL_PROFILES: Record<ThemeId, MusicalThemeProfile> = {
+  minecraft: {
+    bpm: 52,
+    pulseFreq: 56,
+    chords: [
+      [65.41, 130.81, 196.0, 261.63, 329.63],
+      [43.65, 87.31, 130.81, 174.61, 261.63],
+      [55.0, 110.0, 164.81, 220.0, 261.63],
+      [49.0, 98.0, 146.83, 196.0, 246.94],
+    ],
+    filterCutoff: 1100,
+  },
   violet: {
     // Kozmik Menekşe: Dm9 -> Bbmaj7 -> Cadd9 -> Am7 (Uzun ve derin uzay akor dalgası)
     bpm: 56,

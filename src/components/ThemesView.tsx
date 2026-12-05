@@ -28,7 +28,9 @@ export const ThemesView: React.FC<ThemesViewProps> = ({
   const handleCardClick = (tid: ThemeId) => {
     recordThemeSelection(tid);
     onSelectTheme(tid);
-    playThemeSound(tid);
+    if (tid !== 'minecraft') {
+      playThemeSound(tid);
+    }
   };
 
   return (

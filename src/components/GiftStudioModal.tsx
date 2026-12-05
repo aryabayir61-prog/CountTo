@@ -15,6 +15,9 @@ import {
   FileText,
   Lightbulb,
   Wand2,
+  Snowflake,
+  Flame,
+  MessageSquare,
 } from 'lucide-react';
 import {
   GiftBoxData,
@@ -30,6 +33,7 @@ import {
   GIFT_ITEMS_CATALOG,
   GIFT_NOTE_STYLES,
   GIFT_RIBBON_COLORS,
+  getSurpriseMessageForItem,
   renderGiftDecorationArtwork,
   renderGiftItemArtwork,
 } from '../data/giftItems';
@@ -40,6 +44,7 @@ import {
   playGiftItemTapSound,
   playGiftOpenSound,
   playGiftPackSound,
+  playGiftSoundByType,
   playHoverClickSound,
 } from '../utils/audio';
 import { fireCelebrationConfetti } from '../utils/confetti';
@@ -63,6 +68,8 @@ function createEmptyDraft(existing?: GiftBoxData | null): GiftBoxData {
     ribbonColorId: 'gold_satin',
     hasFairyLights: true,
     hasSparkleAura: true,
+    hasBoxSnow: true,
+    hasCozyGlow: true,
     items: [
       {
         id: 'init-snow-globe',
@@ -127,6 +134,12 @@ export const GiftStudioModal: React.FC<GiftStudioModalProps> = ({
     'closed'
   );
   const [activeAnimItemIds, setActiveAnimItemIds] = useState<Record<string, boolean>>({});
+  const [tapCounts, setTapCounts] = useState<Record<string, number>>({});
+  const [activeSurprise, setActiveSurprise] = useState<{
+    itemId: string;
+    title: string;
+    message: string;
+  } | null>(null);
   const [openedNoteExpanded, setOpenedNoteExpanded] = useState<boolean>(false);
 
   // Real CountTo music playback state
@@ -156,6 +169,8 @@ export const GiftStudioModal: React.FC<GiftStudioModalProps> = ({
       setUnwrapStage('closed');
       setOpenedNoteExpanded(false);
       setActiveAnimItemIds({});
+      setTapCounts({});
+      setActiveSurprise(null);
     }
     return () => {
       if (packTimerRef.current) window.clearTimeout(packTimerRef.current);
@@ -401,17 +416,37 @@ export const GiftStudioModal: React.FC<GiftStudioModalProps> = ({
   };
 
   const handleTapOpenItem = (item: PlacedGiftItem) => {
+    const nextTap = (tapCounts[item.id] || 0) + 1;
+    setTapCounts((prev) => ({ ...prev, [item.id]: nextTap }));
+
     if (item.type === 'vinyl_record') {
       const song = PRESET_SONGS.find((s) => s.id === item.trackId) || PRESET_SONGS[0];
       handleToggleVinylTrack(song);
+      const surprise = getSurpriseMessageForItem(item.type, item.customMessage, nextTap - 1);
+      setActiveSurprise({
+        itemId: item.id,
+        title: `${song.name} — ${song.artist}`,
+        message: surprise.message,
+      });
       return;
     }
 
-    playGiftItemTapSound(0.14);
+    if (item.type === 'party_popper') {
+      fireCelebrationConfetti();
+    }
+
+    playGiftSoundByType(item.type, 0.17);
+    const surprise = getSurpriseMessageForItem(item.type, item.customMessage, nextTap - 1);
+    setActiveSurprise({
+      itemId: item.id,
+      title: surprise.title,
+      message: surprise.message,
+    });
+
     setActiveAnimItemIds((prev) => ({ ...prev, [item.id]: true }));
     window.setTimeout(() => {
       setActiveAnimItemIds((prev) => ({ ...prev, [item.id]: false }));
-    }, 1100);
+    }, 1500);
   };
 
   // ==================== RENDER VELVET GIFT BOX INTERIOR ====================
@@ -487,6 +522,49 @@ export const GiftStudioModal: React.FC<GiftStudioModalProps> = ({
                     }}
                     style={{ top: sp.top, left: sp.left }}
                     className="absolute w-2 h-2 rounded-full bg-amber-200 blur-[0.5px] shadow-[0_0_12px_#fde047]"
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Optional Warm Cozy Hearth Glow */}
+            {draft.hasCozyGlow && (
+              <motion.div
+                animate={{ opacity: [0.35, 0.68, 0.35] }}
+                transition={{ repeat: Infinity, duration: 3.4, ease: 'easeInOut' }}
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  background:
+                    'radial-gradient(circle at 20% 85%, rgba(251,146,60,0.34), transparent 52%), radial-gradient(circle at 82% 82%, rgba(245,158,11,0.28), transparent 50%)',
+                }}
+              />
+            )}
+
+            {/* Optional Box Interior Snowfall */}
+            {draft.hasBoxSnow && (
+              <div className="absolute inset-0 pointer-events-none overflow-hidden">
+                {Array.from({ length: 14 }).map((_, idx) => (
+                  <motion.span
+                    key={`bsnow-${idx}`}
+                    initial={{ y: -16, opacity: 0 }}
+                    animate={{
+                      y: [0, 440],
+                      x: [0, idx % 2 === 0 ? 14 : -14, 0],
+                      opacity: [0, 0.85, 0],
+                    }}
+                    transition={{
+                      repeat: Infinity,
+                      duration: 4.5 + (idx % 4) * 1.1,
+                      delay: idx * 0.38,
+                      ease: 'linear',
+                    }}
+                    style={{
+                      left: `${6 + ((idx * 7.2) % 88)}%`,
+                      top: '-6px',
+                      width: idx % 3 === 0 ? '5px' : '3.5px',
+                      height: idx % 3 === 0 ? '5px' : '3.5px',
+                    }}
+                    className="absolute rounded-full bg-white shadow-[0_0_6px_rgba(255,255,255,0.8)]"
                   />
                 ))}
               </div>
@@ -705,45 +783,73 @@ export const GiftStudioModal: React.FC<GiftStudioModalProps> = ({
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mt-4 px-3 py-1.5 rounded-full bg-neutral-900/95 border border-white/15 backdrop-blur-xl flex items-center gap-1.5 shadow-xl"
+            className="mt-3 flex flex-col items-center gap-2 w-full max-w-[465px]"
           >
-            <button
-              type="button"
-              onClick={() => adjustSelected('rotate')}
-              className="px-2.5 py-1 rounded-full text-xs font-semibold text-neutral-200 hover:bg-white/10 flex items-center gap-1 cursor-pointer"
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-              <span>Döndür</span>
-            </button>
-            {selectedRef.kind !== 'note' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => adjustSelected('scaleDown')}
-                  className="p-1.5 rounded-full text-neutral-200 hover:bg-white/10 cursor-pointer"
-                  title="Küçült"
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => adjustSelected('scaleUp')}
-                  className="p-1.5 rounded-full text-neutral-200 hover:bg-white/10 cursor-pointer"
-                  title="Büyüt"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </>
-            )}
-            <div className="w-px h-4 bg-white/10 mx-0.5" />
-            <button
-              type="button"
-              onClick={() => adjustSelected('remove')}
-              className="px-2.5 py-1 rounded-full text-xs font-semibold text-rose-400 hover:bg-rose-500/15 flex items-center gap-1 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Çıkar</span>
-            </button>
+            <div className="px-3 py-1.5 rounded-full bg-neutral-900/95 border border-white/15 backdrop-blur-xl flex items-center gap-1.5 shadow-xl">
+              <button
+                type="button"
+                onClick={() => adjustSelected('rotate')}
+                className="px-2.5 py-1 rounded-full text-xs font-semibold text-neutral-200 hover:bg-white/10 flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                <span>Döndür</span>
+              </button>
+              {selectedRef.kind !== 'note' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => adjustSelected('scaleDown')}
+                    className="p-1.5 rounded-full text-neutral-200 hover:bg-white/10 cursor-pointer"
+                    title="Küçült"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => adjustSelected('scaleUp')}
+                    className="p-1.5 rounded-full text-neutral-200 hover:bg-white/10 cursor-pointer"
+                    title="Büyüt"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+              <div className="w-px h-4 bg-white/10 mx-0.5" />
+              <button
+                type="button"
+                onClick={() => adjustSelected('remove')}
+                className="px-2.5 py-1 rounded-full text-xs font-semibold text-rose-400 hover:bg-rose-500/15 flex items-center gap-1 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Çıkar</span>
+              </button>
+            </div>
+
+            {selectedRef.kind === 'item' && (() => {
+              const selectedItem = draft.items.find((it) => it.id === selectedRef.id);
+              if (!selectedItem) return null;
+              return (
+                <div className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-900/95 border border-white/15 shadow-lg">
+                  <MessageSquare className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={selectedItem.customMessage || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDraft((prev) => ({
+                        ...prev,
+                        items: prev.items.map((it) =>
+                          it.id === selectedItem.id ? { ...it, customMessage: val } : it
+                        ),
+                      }));
+                    }}
+                    placeholder="Eşyaya tıklanınca çıkacak özel sürpriz mesaj (isteğe bağlı)..."
+                    className="w-full bg-transparent text-xs text-white placeholder:text-neutral-500 focus:outline-none"
+                  />
+                </div>
+              );
+            })()}
           </motion.div>
         )}
       </div>
@@ -914,13 +1020,41 @@ export const GiftStudioModal: React.FC<GiftStudioModalProps> = ({
                     </button>
                   </div>
 
-                  {/* Hand-Crafted Cute Treasures */}
+                  {/* Interactive Toys & Music Boxes */}
                   <div className="flex flex-col gap-2">
                     <h3 className="text-xs font-bold text-neutral-300 tracking-wide">
-                      Tatlı Eşyalar (Ekle ve Sürükle)
+                      Etkileşimli Oyuncak & Müzik
                     </h3>
                     <div className="grid grid-cols-2 gap-2">
-                      {GIFT_ITEMS_CATALOG.filter((it) => it.type !== 'vinyl_record').map((item) => (
+                      {GIFT_ITEMS_CATALOG.filter(
+                        (it) => it.type !== 'vinyl_record' && it.category === 'music_toy'
+                      ).map((item) => (
+                        <button
+                          key={item.type}
+                          type="button"
+                          onClick={() => handleAddItem(item.type)}
+                          className="p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.11] border border-white/10 hover:border-white/25 transition-all flex flex-col items-center text-center gap-1.5 cursor-pointer group active:scale-95"
+                        >
+                          <div className="scale-75 -my-2 transition-transform group-hover:scale-90">
+                            {renderGiftItemArtwork(item.type)}
+                          </div>
+                          <span className="text-[11px] font-semibold text-neutral-200 leading-tight">
+                            {item.name}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Cozy Winter & New Year Classics */}
+                  <div className="flex flex-col gap-2">
+                    <h3 className="text-xs font-bold text-neutral-300 tracking-wide">
+                      Sıcak Kış & Yılbaşı Klasikleri
+                    </h3>
+                    <div className="grid grid-cols-2 gap-2">
+                      {GIFT_ITEMS_CATALOG.filter(
+                        (it) => it.category === 'winter_classic'
+                      ).map((item) => (
                         <button
                           key={item.type}
                           type="button"
@@ -994,7 +1128,7 @@ export const GiftStudioModal: React.FC<GiftStudioModalProps> = ({
 
                 {/* RIGHT DOCK: Side Decorations + Custom Handwritten Note */}
                 <aside className="border-t lg:border-t-0 lg:border-l border-white/10 bg-black/25 p-4 flex flex-col gap-4 lg:overflow-y-auto">
-                  {/* Ambient Lights & Sparkles */}
+                  {/* Ambient Lights, Sparkles, Box Snow & Cozy Hearth Glow */}
                   <div className="rounded-xl border border-white/12 bg-white/[0.04] p-3 flex flex-col gap-2">
                     <h3 className="text-xs font-bold text-neutral-300">Kutu Atmosferi</h3>
                     <div className="grid grid-cols-2 gap-2">
@@ -1004,13 +1138,13 @@ export const GiftStudioModal: React.FC<GiftStudioModalProps> = ({
                           playHoverClickSound(0.05);
                           setDraft((p) => ({ ...p, hasFairyLights: !p.hasFairyLights }));
                         }}
-                        className={`px-2.5 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        className={`px-2.5 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                           draft.hasFairyLights
                             ? 'bg-amber-400/20 border-amber-400/50 text-amber-200'
                             : 'bg-white/5 border-white/10 text-neutral-400'
                         }`}
                       >
-                        <Lightbulb className="w-3.5 h-3.5" />
+                        <Lightbulb className="w-3.5 h-3.5 shrink-0" />
                         <span>Peri Işıkları</span>
                       </button>
 
@@ -1020,14 +1154,46 @@ export const GiftStudioModal: React.FC<GiftStudioModalProps> = ({
                           playHoverClickSound(0.05);
                           setDraft((p) => ({ ...p, hasSparkleAura: !p.hasSparkleAura }));
                         }}
-                        className={`px-2.5 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        className={`px-2.5 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                           draft.hasSparkleAura
                             ? 'bg-cyan-400/20 border-cyan-400/50 text-cyan-200'
                             : 'bg-white/5 border-white/10 text-neutral-400'
                         }`}
                       >
-                        <Wand2 className="w-3.5 h-3.5" />
+                        <Wand2 className="w-3.5 h-3.5 shrink-0" />
                         <span>Parıltı Tozu</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playHoverClickSound(0.05);
+                          setDraft((p) => ({ ...p, hasBoxSnow: !p.hasBoxSnow }));
+                        }}
+                        className={`px-2.5 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                          draft.hasBoxSnow
+                            ? 'bg-sky-400/20 border-sky-400/50 text-sky-200'
+                            : 'bg-white/5 border-white/10 text-neutral-400'
+                        }`}
+                      >
+                        <Snowflake className="w-3.5 h-3.5 shrink-0" />
+                        <span>Kutu İçi Kar</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playHoverClickSound(0.05);
+                          setDraft((p) => ({ ...p, hasCozyGlow: !p.hasCozyGlow }));
+                        }}
+                        className={`px-2.5 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                          draft.hasCozyGlow
+                            ? 'bg-orange-400/20 border-orange-400/50 text-orange-200'
+                            : 'bg-white/5 border-white/10 text-neutral-400'
+                        }`}
+                      >
+                        <Flame className="w-3.5 h-3.5 shrink-0" />
+                        <span>Sıcak Hale</span>
                       </button>
                     </div>
                   </div>
@@ -1213,7 +1379,40 @@ export const GiftStudioModal: React.FC<GiftStudioModalProps> = ({
                     )}
                   </motion.div>
                 ) : (
-                  renderVelvetBoxStage(true)
+                  <div className="flex flex-col items-center justify-center gap-3 w-full">
+                    {renderVelvetBoxStage(true)}
+
+                    {/* Floating Surprise Message Card revealed when tapping an interactive gift item */}
+                    <AnimatePresence mode="wait">
+                      {activeSurprise && (
+                        <motion.div
+                          key={`${activeSurprise.itemId}-${activeSurprise.message}`}
+                          initial={{ opacity: 0, y: 10, scale: 0.96 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                          className="w-full max-w-[465px] rounded-2xl bg-neutral-900/92 border border-amber-300/30 px-4 py-3 shadow-[0_14px_40px_rgba(0,0,0,0.6)] backdrop-blur-xl flex items-start justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-amber-300 tracking-tight">
+                              {activeSurprise.title}
+                            </div>
+                            <p className="text-xs sm:text-sm text-neutral-100 leading-relaxed mt-0.5">
+                              {activeSurprise.message}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setActiveSurprise(null)}
+                            aria-label="Mesajı kapat"
+                            className="p-1 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
                 )}
               </div>
 
@@ -1224,6 +1423,7 @@ export const GiftStudioModal: React.FC<GiftStudioModalProps> = ({
                     type="button"
                     onClick={() => {
                       playHoverClickSound(0.06);
+                      setActiveSurprise(null);
                       setUnwrapStage('closed');
                     }}
                     className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold text-white flex items-center gap-1.5 cursor-pointer transition-colors"

@@ -1,6 +1,20 @@
 import { ThemeConfig, ThemeId } from '../types/countdown';
 
 export const THEMES: Record<ThemeId, ThemeConfig> = {
+  minecraft: {
+    id: 'minecraft',
+    name: 'Minecraft',
+    primary: '#4ade80',      // emerald green-400
+    secondary: '#38bdf8',    // diamond sky-400
+    glow: 'rgba(74, 222, 128, 0.28)',
+    bgGradient: 'radial-gradient(ellipse at 50% 20%, rgba(74, 222, 128, 0.14) 0%, rgba(6, 14, 9, 0.98) 70%)',
+    cardBg: 'rgba(10, 20, 14, 0.68)',
+    cardBorder: 'rgba(74, 222, 128, 0.24)',
+    textAccent: 'text-emerald-400',
+    numberColor: 'text-neutral-100',
+    labelColor: 'text-emerald-200/75',
+    ringColor: '#4ade80',
+  },
   aurora: {
     id: 'aurora',
     name: 'Kutup Işığı (Aurora)',

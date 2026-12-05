@@ -36,6 +36,8 @@ import { CornerGiftBoxWidget } from './components/CornerGiftBoxWidget';
 import { GiftStudioModal } from './components/GiftStudioModal';
 import { GiftBoxData } from './types/giftBox';
 import { getRealUserCoordinates, fetchRealWeather, RealWeatherNotification } from './utils/weatherService';
+import { musicAudioEngine } from './utils/musicAudioEngine';
+import { musicPipService } from './utils/musicPipService';
 
 const STORAGE_KEY = 'contto_saved_events_v1';
 const SOUND_KEY = 'contto_sound_enabled';
@@ -339,14 +341,22 @@ export default function App() {
     }
   }, [ambientEnabled]);
 
-  // Infinite ambient sound lifecycle
+  // Infinite ambient sound lifecycle (muted/stopped while Minecraft video theme is active)
   useEffect(() => {
-    if (ambientEnabled) {
+    if (ambientEnabled && activeEvent.theme !== 'minecraft') {
       startAmbientMusic(activeEvent.theme);
     } else {
       stopAmbientMusic();
     }
   }, [ambientEnabled, activeEvent.theme]);
+
+  // Disable and pause CountTo music playback whenever Minecraft theme is active
+  useEffect(() => {
+    if (activeEvent.theme === 'minecraft') {
+      musicAudioEngine.pause();
+      musicPipService.exitPictureInPicture();
+    }
+  }, [activeEvent.theme]);
 
   // Fullscreen event listener
   useEffect(() => {
@@ -508,7 +518,9 @@ export default function App() {
     setEvents((prev) =>
       prev.map((e) => (e.id === activeEvent.id ? { ...e, theme: newTheme } : e))
     );
-    playThemeSound(newTheme);
+    if (newTheme !== 'minecraft') {
+      playThemeSound(newTheme);
+    }
   };
 
   const handleSaveEvent = (data: Partial<CountdownEvent>) => {
