@@ -32,6 +32,7 @@ import { StickyNotesLayer } from './components/StickyNotesLayer';
 import { IntroducingCountToView } from './components/IntroducingCountToView';
 import { ArcadeEasterEggModal } from './components/ArcadeEasterEggModal';
 import { NewYearSnowOverlay } from './components/NewYearSnowOverlay';
+import { IntroSplashOverlay } from './components/IntroSplashOverlay';
 import { getRealUserCoordinates, fetchRealWeather, RealWeatherNotification } from './utils/weatherService';
 import { musicAudioEngine } from './utils/musicAudioEngine';
 import { musicPipService } from './utils/musicPipService';
@@ -179,6 +180,31 @@ export default function App() {
   const [logoBurstOrigin, setLogoBurstOrigin] = useState<{ x: number; y: number } | null>(null);
   const [isArcadeOpen, setIsArcadeOpen] = useState<boolean>(false);
   const arcadeBurstTimerRef = useRef<number | null>(null);
+
+  type IntroStage = 'splash' | 'navbar' | 'clock' | 'controls' | 'ready';
+  const [introStage, setIntroStage] = useState<IntroStage>(() => {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return 'ready';
+    }
+    return 'splash';
+  });
+
+  useEffect(() => {
+    if (introStage === 'ready') return;
+    const t1 = window.setTimeout(() => setIntroStage('navbar'), 1050);
+    const t2 = window.setTimeout(() => setIntroStage('clock'), 1720);
+    const t3 = window.setTimeout(() => setIntroStage('controls'), 2240);
+    const t4 = window.setTimeout(() => setIntroStage('ready'), 3250);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      window.clearTimeout(t4);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -708,8 +734,13 @@ export default function App() {
       {/* Dynamic Animated Ambient Canvas & Mesh */}
       <AmbientBackground theme={currentTheme} isFullscreen={isFullscreen} />
 
-      {/* Top Bar Contract (hidden in fullscreen cinema mode for ultimate immersion) */}
-      {!isFullscreen && (
+      {/* First-Open Centered Splash Overlay ("CountTo Yükleniyor...") */}
+      <AnimatePresence>
+        {introStage === 'splash' && <IntroSplashOverlay theme={currentTheme} />}
+      </AnimatePresence>
+
+      {/* Top Bar Contract (hidden during splash & in fullscreen cinema mode) */}
+      {!isFullscreen && introStage !== 'splash' && (
         <TopNav
           currentTheme={activeEvent.theme}
           activeView={activeView}
@@ -719,6 +750,7 @@ export default function App() {
             setIsModalOpen(true);
           }}
           onTriggerLogoEasterEgg={handleTriggerLogoEasterEgg}
+          introAnimate={introStage === 'navbar'}
         />
       )}
 
@@ -732,11 +764,12 @@ export default function App() {
               ? 'max-w-7xl px-4 mx-auto items-center justify-center overflow-hidden'
               : 'max-w-7xl px-4 mx-auto items-center justify-start min-h-0'
       }`}>
+        {introStage !== 'splash' && introStage !== 'navbar' && (
         <AnimatePresence mode="wait">
           {activeView === 'display' && (
             <motion.div
               key="display"
-              initial={{ opacity: 0, x: -32, filter: 'blur(3px)' }}
+              initial={introStage === 'clock' ? false : { opacity: 0, x: -32, filter: 'blur(3px)' }}
               animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
               exit={{ opacity: 0, x: 32, filter: 'blur(3px)' }}
               transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
@@ -766,6 +799,13 @@ export default function App() {
                 kronometreSignal={kronometreSignal}
                 onExitKronometre={() =>
                   setKronometreSignal((prev) => ({ ...prev, active: false, noteId: null }))
+                }
+                introStage={
+                  introStage === 'clock'
+                    ? 'clock'
+                    : introStage === 'controls'
+                      ? 'controls'
+                      : 'ready'
                 }
               />
             </motion.div>
@@ -823,11 +863,22 @@ export default function App() {
 
 
         </AnimatePresence>
+        )}
       </main>
 
       {/* Clean, Quiet Footer */}
-      {!isFullscreen && (
-        <footer className="w-full border-t border-white/5 py-4 px-6 text-center text-xs text-neutral-500 relative z-10 backdrop-blur-xs">
+      {!isFullscreen && introStage !== 'splash' && introStage !== 'navbar' && (
+        <motion.footer
+          initial={introStage === 'clock' ? { opacity: 0, y: 10 } : false}
+          animate={{
+            opacity: introStage === 'clock' ? 0 : 1,
+            y: introStage === 'clock' ? 10 : 0,
+          }}
+          transition={{ duration: 0.45, delay: introStage === 'controls' ? 0.52 : 0, ease: [0.16, 1, 0.3, 1] }}
+          className={`w-full border-t border-white/5 py-4 px-6 text-center text-xs text-neutral-500 relative z-10 backdrop-blur-xs ${
+            introStage === 'clock' ? 'pointer-events-none' : ''
+          }`}
+        >
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
             <div>
               <span className="font-semibold text-neutral-400">CountTo</span>
@@ -848,7 +899,7 @@ export default function App() {
               <span>Yerel Depolama & Çevrimdışı Uyumlu</span>
             </div>
           </div>
-        </footer>
+        </motion.footer>
       )}
 
       {/* Create / Edit Modal */}
@@ -884,14 +935,16 @@ export default function App() {
       />
 
       {/* Sticky Notes Layer */}
-      <StickyNotesLayer
-        theme={currentTheme}
-        isFullscreen={isFullscreen}
-        isFocusMode={isFocusMode}
-      />
+      {(introStage === 'controls' || introStage === 'ready') && (
+        <StickyNotesLayer
+          theme={currentTheme}
+          isFullscreen={isFullscreen}
+          isFocusMode={isFocusMode}
+        />
+      )}
 
       {/* One-time 1-minute New Year atmospheric snowfall across CountTo */}
-      <NewYearSnowOverlay />
+      {introStage !== 'splash' && <NewYearSnowOverlay />}
 
       {/* Flying Dot Charge-to-Explosion Overlay */}
       <AnimatePresence>

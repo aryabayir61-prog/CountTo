@@ -11,6 +11,7 @@ interface TopNavProps {
   onNavigate: (view: 'display' | 'list' | 'themes') => void;
   onOpenCreateModal: () => void;
   onTriggerLogoEasterEgg?: (origin: { x: number; y: number }) => void;
+  introAnimate?: boolean;
 }
 
 export const TopNav: React.FC<TopNavProps> = ({
@@ -19,8 +20,11 @@ export const TopNav: React.FC<TopNavProps> = ({
   onNavigate,
   onOpenCreateModal,
   onTriggerLogoEasterEgg,
+  introAnimate = false,
 }) => {
-  const theme = THEMES[currentTheme];
+  const theme = THEMES[currentTheme] || THEMES.aurora;
+  const playIntroRef = useRef<boolean>(introAnimate);
+  const playIntro = playIntroRef.current;
   const [logoCharge, setLogoCharge] = useState<number>(0);
   const chargeTimeoutRef = useRef<number | null>(null);
   const dotRef = useRef<HTMLSpanElement | null>(null);
@@ -73,10 +77,20 @@ export const TopNav: React.FC<TopNavProps> = ({
   const shakeAmplitude = logoCharge >= 5 ? (logoCharge - 4) * 0.8 : 0;
 
   return (
-    <header className="w-full border-b border-white/10 backdrop-blur-2xl bg-neutral-950/80 sticky top-0 z-40 transition-colors">
+    <motion.header
+      initial={playIntro ? { opacity: 0, y: -24 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+      className="w-full border-b border-white/10 backdrop-blur-2xl bg-neutral-950/80 sticky top-0 z-40 transition-colors"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between relative">
         {/* Zone 1: Wordmark Logo */}
-        <div className="flex items-center min-w-0 max-w-[calc(50%-190px)] sm:max-w-[calc(50%-220px)] z-10">
+        <motion.div
+          initial={playIntro ? { opacity: 0, x: -14 } : false}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.36, delay: playIntro ? 0.08 : 0, ease: [0.16, 1, 0.3, 1] }}
+          className="flex items-center min-w-0 max-w-[calc(50%-190px)] sm:max-w-[calc(50%-220px)] z-10"
+        >
           <button
             onClick={handleLogoClick}
             className="text-base sm:text-xl md:text-2xl font-black tracking-tight text-white hover:opacity-90 transition-opacity flex items-center gap-1.5 focus-visible:outline-none cursor-pointer shrink-0 select-none group min-w-0"
@@ -116,16 +130,28 @@ export const TopNav: React.FC<TopNavProps> = ({
               }}
             />
           </button>
-        </div>
+        </motion.div>
 
         {/* Zone 2: Modern Segmented Pill Switcher - Absolutely Centered so it NEVER shifts */}
         <nav className="absolute left-1/2 -translate-x-1/2 flex items-center pointer-events-auto z-20">
-          <div className="p-1 rounded-full bg-neutral-900/90 border border-white/10 backdrop-blur-xl flex items-center shadow-inner relative">
-            {navItems.map((item) => {
+          <motion.div
+            initial={playIntro ? { opacity: 0, y: -10, scale: 0.94 } : false}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.34, delay: playIntro ? 0.2 : 0, ease: [0.16, 1, 0.3, 1] }}
+            className="p-1 rounded-full bg-neutral-900/90 border border-white/10 backdrop-blur-xl flex items-center shadow-inner relative"
+          >
+            {navItems.map((item, idx) => {
               const isActive = activeView === item.id;
               return (
-                <button
+                <motion.button
                   key={item.id}
+                  initial={playIntro ? { opacity: 0, y: -8, scale: 0.92 } : false}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{
+                    duration: 0.32,
+                    delay: playIntro ? 0.28 + idx * 0.11 : 0,
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
                   onClick={() => onNavigate(item.id)}
                   className="relative px-3.5 sm:px-5 py-1.5 rounded-full text-xs font-semibold select-none whitespace-nowrap transition-colors focus-visible:outline-none cursor-pointer"
                 >
@@ -148,14 +174,19 @@ export const TopNav: React.FC<TopNavProps> = ({
                   >
                     {item.label}
                   </span>
-                </button>
+                </motion.button>
               );
             })}
-          </div>
+          </motion.div>
         </nav>
 
         {/* Zone 3: Primary action button (Pinned to right) */}
-        <div className="flex items-center gap-2 shrink-0 z-10">
+        <motion.div
+          initial={playIntro ? { opacity: 0, x: 14 } : false}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.36, delay: playIntro ? 0.12 : 0, ease: [0.16, 1, 0.3, 1] }}
+          className="flex items-center gap-2 shrink-0 z-10"
+        >
           <button
             onClick={onOpenCreateModal}
             className="px-4 py-1.5 text-xs font-bold text-neutral-950 rounded-full transition-all duration-200 flex items-center gap-1.5 shadow-md hover:brightness-110 active:scale-95 whitespace-nowrap border border-white/20 cursor-pointer"
@@ -166,8 +197,8 @@ export const TopNav: React.FC<TopNavProps> = ({
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
             <span className="hidden sm:inline">Yeni Ekle</span>
           </button>
-        </div>
+        </motion.div>
       </div>
-    </header>
+    </motion.header>
   );
 };

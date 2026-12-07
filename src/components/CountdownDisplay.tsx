@@ -56,6 +56,7 @@ interface CountdownDisplayProps {
     nonce: number;
   };
   onExitKronometre?: () => void;
+  introStage?: 'clock' | 'controls' | 'ready';
 }
 
 export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
@@ -80,6 +81,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
   isPiPActive = false,
   kronometreSignal,
   onExitKronometre,
+  introStage = 'ready',
 }) => {
   const styles: { id: CountdownStyle; name: string }[] = [
     { id: 'countTo', name: 'CountTo (Aşağı Kayma)' },
@@ -88,6 +90,10 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
     { id: 'kinetic', name: 'Kinetik' },
     { id: 'monolith', name: 'Monolit' },
   ];
+
+  const hadClockIntroRef = useRef<boolean>(introStage === 'clock');
+  const playClockIntro = hadClockIntroRef.current;
+  const playControlsCascade = hadClockIntroRef.current && introStage === 'controls';
 
   // Fullscreen dynamic auto-hide controls state
   const [controlsVisible, setControlsVisible] = useState<boolean>(true);
@@ -406,16 +412,21 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
       <motion.div
         animate={{
           // Akıcı hareket: Kontroller gizlendiğinde sayaç pürüzsüzce ekranın merkezine oturur
-          y: isFullscreen && !controlsVisible ? 36 : 0,
+          y: isFullscreen && !controlsVisible ? 36 : introStage === 'clock' ? 46 : 0,
         }}
         transition={{
-          duration: 0.55,
+          duration: 0.6,
           ease: [0.16, 1, 0.3, 1], // Buttery smooth liquid deceleration
         }}
         className="w-full flex flex-col items-center justify-center"
       >
         {/* Event Header Information */}
-        <div className="text-center mb-8 sm:mb-12 max-w-2xl px-2 transition-all duration-300">
+        <motion.div
+          initial={playClockIntro ? { opacity: 0, y: 18, filter: 'blur(6px)' } : false}
+          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          transition={{ duration: 0.45, delay: playClockIntro ? 0.04 : 0, ease: [0.16, 1, 0.3, 1] }}
+          className="text-center mb-8 sm:mb-12 max-w-2xl px-2 transition-all duration-300"
+        >
           {/* Category & Status Line */}
           {!isFinished && !isKronometreActive && (
             <div className="flex items-center justify-center gap-2 text-xs sm:text-sm text-neutral-400 mb-3 tracking-wide flex-wrap">
@@ -478,14 +489,18 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
               </motion.div>
             )}
           </AnimatePresence>
-        </div>
+        </motion.div>
 
         {/* Main Interactive Animated Countdown / Turkey Clock / Kronometre Area */}
         <motion.div
+          initial={playClockIntro ? { opacity: 0, y: 26, scale: 0.96, filter: 'blur(6px)' } : false}
           animate={{
+            opacity: 1,
+            y: 0,
+            filter: 'blur(0px)',
             scale: isKronometreActive ? [0.975, 1.01, 1] : 1,
           }}
-          transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.52, delay: playClockIntro ? 0.14 : 0, ease: [0.16, 1, 0.3, 1] }}
           className="w-full flex items-center justify-center my-2 sm:my-6 transition-all duration-500"
         >
           {event.style === 'countTo' && (
@@ -567,7 +582,15 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
 
         {/* Subtle Progress Bar (Elapsed journey) */}
         {!isFinished && !isKronometreActive && (
-          <div className="w-full max-w-lg mt-8 sm:mt-10 px-4">
+          <motion.div
+            initial={playClockIntro ? { opacity: 0, y: 12 } : false}
+            animate={{
+              opacity: introStage === 'clock' ? 0 : 1,
+              y: introStage === 'clock' ? 12 : 0,
+            }}
+            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full max-w-lg mt-8 sm:mt-10 px-4"
+          >
             <div className="flex items-center justify-between text-xs text-neutral-400 mb-1.5 font-medium">
               <span className="flex items-center gap-1">
                 <Activity className="w-3 h-3 text-neutral-500" />
@@ -587,16 +610,21 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                 }}
               />
             </div>
-          </div>
+          </motion.div>
         )}
       </motion.div>
 
+      {/* Reserve vertical space during clock intro stage so controls glide in with zero layout jump */}
+      {controlsVisible && introStage === 'clock' && (
+        <div aria-hidden="true" className="mt-8 sm:mt-10 h-[92px] sm:h-[96px] w-full pointer-events-none" />
+      )}
+
       {/* Dynamic Control Area - Modern Segmented Pill Design with Smooth Hide/Show Animation */}
       <AnimatePresence>
-        {controlsVisible && (
+        {controlsVisible && introStage !== 'clock' && (
           <motion.div
             key="countdown-controls"
-            initial={{ opacity: 0, y: 28, scale: 0.97, filter: 'blur(8px)' }}
+            initial={playControlsCascade ? { opacity: 1 } : { opacity: 0, y: 28, scale: 0.97, filter: 'blur(8px)' }}
             animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: 24, scale: 0.97, filter: 'blur(8px)' }}
             transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
@@ -610,17 +638,38 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
             }}
             className="mt-8 sm:mt-10 flex flex-col items-center gap-3 w-full"
           >
-            {/* 1. Animation Style Segmented Pill Selector (Theme colored & smoothly sliding) */}
-            <div 
+            {/* 1. Animation Style Segmented Pill Selector (CountTo first, then 3D Flip -> others slide out sideways) */}
+            <motion.div
+              initial={playControlsCascade ? { opacity: 0, y: 16, scale: 0.97 } : false}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
               className="p-1 rounded-full bg-neutral-900/90 border border-white/10 backdrop-blur-2xl flex items-center shadow-2xl overflow-x-auto max-w-full relative"
             >
-              {styles.map((s) => {
+              {styles.map((s, idx) => {
                 const isActive = event.style === s.id;
+                const isFirstStyle = idx === 0;
                 return (
-                  <button
+                  <motion.button
                     key={s.id}
+                    initial={
+                      playControlsCascade
+                        ? isFirstStyle
+                          ? { opacity: 0, y: 12, scale: 0.94 }
+                          : { opacity: 0, x: -24, scale: 0.94 }
+                        : false
+                    }
+                    animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                    transition={
+                      playControlsCascade
+                        ? {
+                            duration: isFirstStyle ? 0.34 : 0.36,
+                            delay: isFirstStyle ? 0.06 : 0.18 + (idx - 1) * 0.095,
+                            ease: [0.16, 1, 0.3, 1],
+                          }
+                        : undefined
+                    }
                     onClick={() => onChangeStyle(s.id)}
-                    className="relative px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-semibold select-none whitespace-nowrap transition-colors focus-visible:outline-none"
+                    className="relative px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-semibold select-none whitespace-nowrap transition-colors focus-visible:outline-none cursor-pointer"
                   >
                     {isActive && (
                       <motion.div
@@ -646,13 +695,22 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                     >
                       {s.name}
                     </span>
-                  </button>
+                  </motion.button>
                 );
               })}
-            </div>
+            </motion.div>
 
             {/* 2. Action Toolbar */}
-            <div className="p-1.5 px-3 rounded-full bg-neutral-900/90 border border-white/10 backdrop-blur-2xl flex items-center gap-1.5 sm:gap-2 shadow-2xl">
+            <motion.div
+              initial={playControlsCascade ? { opacity: 0, y: 16, scale: 0.97 } : false}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{
+                duration: 0.4,
+                delay: playControlsCascade ? 0.56 : 0,
+                ease: [0.16, 1, 0.3, 1],
+              }}
+              className="p-1.5 px-3 rounded-full bg-neutral-900/90 border border-white/10 backdrop-blur-2xl flex items-center gap-1.5 sm:gap-2 shadow-2xl"
+            >
               {/* Sound Toggle */}
               <button
                 onClick={onToggleSound}
@@ -770,7 +828,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                   <Keyboard className="w-3.5 h-3.5" />
                 </button>
               )}
-            </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

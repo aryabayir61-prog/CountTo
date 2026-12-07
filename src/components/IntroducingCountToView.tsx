@@ -49,6 +49,7 @@ import { StickyNoteItem } from './StickyNoteItem';
 import { FullscreenWeatherToast } from './FullscreenWeatherToast';
 import { Showcase3DArchitectureSection } from './Showcase3DArchitectureSection';
 import { ShowcaseScrollMorphSection } from './ShowcaseScrollMorphSection';
+import { CountToLogo } from './CountToLogo';
 
 interface IntroducingCountToViewProps {
   events: CountdownEvent[];
@@ -424,29 +425,7 @@ export const IntroducingCountToView: React.FC<IntroducingCountToViewProps> = ({
             onClick={() => scrollToSection(heroRef)}
             className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 group cursor-pointer"
           >
-            <svg
-              viewBox="0 0 28 28"
-              className="w-6 h-6 shrink-0"
-              aria-hidden="true"
-            >
-              <rect
-                x="2"
-                y="2"
-                width="24"
-                height="24"
-                rx="7"
-                fill="none"
-                stroke={previewTheme.primary}
-                strokeWidth="2"
-              />
-              <path
-                d="M14 7.5V14L18.5 16.5"
-                stroke="#ffffff"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <CountToLogo theme={previewTheme} size="sm" showWordmark={false} />
             <span className="font-bold tracking-tight text-base text-white">
               Karşınızda <span style={{ color: previewTheme.primary }}>CountTo</span>
             </span>
