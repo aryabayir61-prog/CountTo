@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Heart, Play, RotateCcw, Trophy, Zap } from 'lucide-react';
 import { ThemeConfig } from '../../types/countdown';
 import {
-  playArcadeExplosionSound,
+  playArcadeCrashSound,
   playArcadeGrazeSound,
   playArcadePowerupSound,
   playCelebrationChime,
@@ -392,7 +392,7 @@ export const ChronoDriftGame: React.FC<ChronoDriftGameProps> = ({
               lives -= 1;
               invulnMs = 1350;
               shake = 11;
-              playArcadeExplosionSound(0.16);
+              playArcadeCrashSound(0.16);
               spawnParticles(shipX, shipY, '#fb7185', 24, 240);
             }
           } else if (!hz.grazed && shipX > hz.x + hz.w) {
@@ -427,7 +427,7 @@ export const ChronoDriftGame: React.FC<ChronoDriftGameProps> = ({
               lives -= 1;
               invulnMs = 1350;
               shake = 12;
-              playArcadeExplosionSound(0.16);
+              playArcadeCrashSound(0.16);
               spawnParticles(shipX, shipY, '#fb7185', 24, 250);
               hazards.splice(i, 1);
               continue;

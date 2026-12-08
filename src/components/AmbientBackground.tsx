@@ -22,6 +22,14 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
   const enforceStartRef = useRef<boolean>(true);
   const [isVideoReady, setIsVideoReady] = useState<boolean>(false);
 
+  // Coordinated audio ducking refs (alarm -> 12%, notification -> 22%, normal -> 100%)
+  const currentVolumeRef = useRef<number>(100);
+  const targetVolumeRef = useRef<number>(100);
+  const alarmDuckRef = useRef<boolean>(false);
+  const notifToastDuckRef = useRef<boolean>(false);
+  const notifSoundDuckRef = useRef<boolean>(false);
+  const volumeRampTimerRef = useRef<number | null>(null);
+
   // Subtle floating dust/constellation canvas
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -150,7 +158,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       try {
         stripYouTubeCaptions(p);
         p.unMute?.();
-        p.setVolume?.(100);
+        p.setVolume?.(currentVolumeRef.current);
         if (startSeconds > 0) {
           const cur = p.getCurrentTime?.();
           if (typeof cur === 'number' && cur < startSeconds - 0.25) {
@@ -224,7 +232,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
               stripYouTubeCaptions(p);
               try {
                 p.unMute?.();
-                p.setVolume?.(100);
+                p.setVolume?.(currentVolumeRef.current);
                 if (startSeconds > 0) {
                   p.seekTo?.(startSeconds, true);
                 }
@@ -249,7 +257,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
                   if (p.isMuted?.()) {
                     p.unMute?.();
                   }
-                  p.setVolume?.(100);
+                  p.setVolume?.(currentVolumeRef.current);
                   if (startSeconds > 0) {
                     const cur = p.getCurrentTime?.();
                     if (
@@ -276,7 +284,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
                 enforceStartRef.current = true;
                 try {
                   p.unMute?.();
-                  p.setVolume?.(100);
+                  p.setVolume?.(currentVolumeRef.current);
                   p.seekTo?.(startSeconds, true);
                   p.playVideo?.();
                 } catch {
@@ -322,7 +330,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
           }
           if (p.isMuted?.()) {
             p.unMute?.();
-            p.setVolume?.(100);
+            p.setVolume?.(currentVolumeRef.current);
           }
         } else if (st === 0) {
           enforceStartRef.current = true;
@@ -385,6 +393,83 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       setIsVideoReady(false);
     };
   }, [videoId, startSeconds]);
+
+  // Smoothly duck background video theme volume (Minecraft, Huzurlu Köy, etc.) for notifications & alarms
+  useEffect(() => {
+    const syncTargetVolume = () => {
+      const nextTarget = alarmDuckRef.current
+        ? 12
+        : notifToastDuckRef.current || notifSoundDuckRef.current
+          ? 22
+          : 100;
+
+      if (nextTarget === targetVolumeRef.current) return;
+      targetVolumeRef.current = nextTarget;
+
+      if (volumeRampTimerRef.current) {
+        window.clearInterval(volumeRampTimerRef.current);
+        volumeRampTimerRef.current = null;
+      }
+
+      const startVol = currentVolumeRef.current;
+      const isDuckingDown = nextTarget < startVol;
+      const durationMs = isDuckingDown ? 240 : 620;
+      const steps = isDuckingDown ? 6 : 12;
+      const stepMs = Math.round(durationMs / steps);
+      let step = 0;
+
+      volumeRampTimerRef.current = window.setInterval(() => {
+        step += 1;
+        const progress = Math.min(1, step / steps);
+        const eased = isDuckingDown
+          ? 1 - Math.pow(1 - progress, 2)
+          : progress * (2 - progress);
+        const vol = Math.round(startVol + (nextTarget - startVol) * eased);
+        currentVolumeRef.current = vol;
+
+        try {
+          ytPlayerRef.current?.setVolume?.(vol);
+        } catch {
+          // Ignore
+        }
+
+        if (step >= steps) {
+          currentVolumeRef.current = nextTarget;
+          if (volumeRampTimerRef.current) {
+            window.clearInterval(volumeRampTimerRef.current);
+            volumeRampTimerRef.current = null;
+          }
+        }
+      }, stepMs);
+    };
+
+    const handleAlarmDuck = (e: Event) => {
+      alarmDuckRef.current = Boolean((e as CustomEvent<{ active?: boolean }>).detail?.active);
+      syncTargetVolume();
+    };
+
+    const handleNotifDuck = (e: Event) => {
+      const detail = (e as CustomEvent<{ source?: 'toast' | 'sound'; active?: boolean }>).detail;
+      if (!detail) return;
+      if (detail.source === 'sound') {
+        notifSoundDuckRef.current = Boolean(detail.active);
+      } else {
+        notifToastDuckRef.current = Boolean(detail.active);
+      }
+      syncTargetVolume();
+    };
+
+    window.addEventListener('countto-alarm-duck', handleAlarmDuck);
+    window.addEventListener('countto-notification-duck', handleNotifDuck);
+    return () => {
+      window.removeEventListener('countto-alarm-duck', handleAlarmDuck);
+      window.removeEventListener('countto-notification-duck', handleNotifDuck);
+      if (volumeRampTimerRef.current) {
+        window.clearInterval(volumeRampTimerRef.current);
+        volumeRampTimerRef.current = null;
+      }
+    };
+  }, []);
 
   return (
     <div className="fixed inset-0 pointer-events-none overflow-hidden z-0 transition-opacity duration-1000 opacity-100">

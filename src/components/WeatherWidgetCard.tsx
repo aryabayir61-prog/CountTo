@@ -1,14 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
-  CloudRain, 
-  CloudLightning, 
-  CloudSnow, 
-  Cloud, 
-  Sun, 
-  Moon, 
-  CloudFog, 
-  Wind, 
   X, 
   RotateCw,
   Navigation
@@ -17,6 +9,7 @@ import { WeatherWidgetData } from '../types/weatherWidget';
 import { ThemeConfig } from '../types/countdown';
 import { fetchRealWeather, RealWeatherNotification } from '../utils/weatherService';
 import { playHoverClickSound } from '../utils/audio';
+import { AnimatedWeatherIcon } from './AnimatedWeatherIcon';
 
 interface WeatherWidgetCardProps {
   widget: WeatherWidgetData;
@@ -127,28 +120,14 @@ export const WeatherWidgetCard: React.FC<WeatherWidgetCardProps> = ({
   };
 
   const renderIcon = (type?: RealWeatherNotification['iconType']) => {
-    const iconClass = 'w-9 h-9 stroke-[2.2] transition-transform duration-300 group-hover:scale-105';
-    switch (type) {
-      case 'rain':
-        return <CloudRain className={`${iconClass} text-blue-400`} />;
-      case 'heavyRain':
-        return <CloudRain className={`${iconClass} text-cyan-400`} />;
-      case 'thunder':
-        return <CloudLightning className={`${iconClass} text-amber-400 animate-pulse`} />;
-      case 'snow':
-        return <CloudSnow className={`${iconClass} text-sky-200`} />;
-      case 'fog':
-        return <CloudFog className={`${iconClass} text-neutral-300`} />;
-      case 'wind':
-        return <Wind className={`${iconClass} text-teal-300`} />;
-      case 'cloud':
-        return <Cloud className={`${iconClass} text-neutral-300`} />;
-      case 'moon':
-        return <Moon className={`${iconClass} text-indigo-300`} />;
-      case 'sun':
-      default:
-        return <Sun className={`${iconClass} text-amber-400`} />;
-    }
+    return (
+      <AnimatedWeatherIcon
+        type={type || 'sun'}
+        variant="dark"
+        size={40}
+        className="transition-transform duration-300 group-hover:scale-105"
+      />
+    );
   };
 
   const isControlsHidden = Boolean(isGlobalFocusMode && !isHovered && !isDragging);

@@ -1,16 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  CloudRain, 
-  CloudLightning, 
-  CloudSnow, 
-  Cloud, 
-  Sun, 
-  Moon, 
-  CloudFog,
-  Wind,
-} from 'lucide-react';
 import { RealWeatherNotification } from '../utils/weatherService';
+import { AnimatedWeatherIcon } from './AnimatedWeatherIcon';
 
 interface FullscreenWeatherToastProps {
   notification: RealWeatherNotification | null;
@@ -21,40 +12,26 @@ export const FullscreenWeatherToast: React.FC<FullscreenWeatherToastProps> = ({
   notification,
   onDismiss,
 }) => {
-  const renderIcon = (type: RealWeatherNotification['iconType']) => {
-    const iconClass = 'w-7 h-7 text-neutral-900 shrink-0 stroke-[2.2]';
-    switch (type) {
-      case 'rain':
-        return <CloudRain className={iconClass} />;
-      case 'heavyRain':
-        return <CloudRain className={iconClass} />;
-      case 'thunder':
-        return <CloudLightning className={iconClass} />;
-      case 'snow':
-        return <CloudSnow className={iconClass} />;
-      case 'fog':
-        return <CloudFog className={iconClass} />;
-      case 'wind':
-        return <Wind className={iconClass} />;
-      case 'cloud':
-        return <Cloud className={iconClass} />;
-      case 'moon':
-        return <Moon className={iconClass} />;
-      case 'freeze':
-        return <CloudSnow className={iconClass} />;
-      case 'tempDrop':
-        return <Cloud className={iconClass} />;
-      case 'hail':
-        return <CloudLightning className={iconClass} />;
-      case 'rainClearing':
-        return <Sun className={iconClass} />;
-      case 'heat':
-        return <Sun className={iconClass} />;
-      case 'sun':
-      default:
-        return <Sun className={iconClass} />;
-    }
-  };
+  // Smoothly duck background music/video audio when notification arrives, restore when it exits
+  const isVisible = Boolean(notification);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(
+      new CustomEvent('countto-notification-duck', {
+        detail: { source: 'toast', active: isVisible },
+      })
+    );
+    return () => {
+      if (isVisible) {
+        window.dispatchEvent(
+          new CustomEvent('countto-notification-duck', {
+            detail: { source: 'toast', active: false },
+          })
+        );
+      }
+    };
+  }, [isVisible]);
 
   return (
     <AnimatePresence mode="wait">
@@ -68,12 +45,12 @@ export const FullscreenWeatherToast: React.FC<FullscreenWeatherToastProps> = ({
           onClick={onDismiss}
           className="fixed top-6 right-6 sm:top-8 sm:right-8 z-50 cursor-pointer select-none group"
         >
-          {/* Header Text matching user screenshot */}
+          {/* Header Text */}
           <p className="text-xs sm:text-sm font-medium text-white/90 drop-shadow-md mb-2 pl-1 tracking-tight">
             {notification.header}
           </p>
 
-          {/* Clean White Bubble matching user screenshot */}
+          {/* Clean White Bubble with Animated SVG Weather Icon */}
           <div className="bg-white text-neutral-900 rounded-2xl px-5 py-3.5 shadow-2xl flex flex-col gap-2 border border-black/5 hover:scale-[1.01] transition-transform relative overflow-hidden">
             <div className="flex items-center justify-between gap-4">
               <div className="flex flex-col">
@@ -81,7 +58,7 @@ export const FullscreenWeatherToast: React.FC<FullscreenWeatherToastProps> = ({
                   <span className="font-bold text-sm sm:text-base tracking-tight text-neutral-900">
                     {notification.message}
                   </span>
-                  <span className="text-xs sm:text-sm font-medium text-neutral-500">
+                  <span className="text-xs sm:text-sm font-medium text-neutral-500 tabular-nums">
                     {notification.temperature}°C
                   </span>
                 </div>
@@ -92,9 +69,18 @@ export const FullscreenWeatherToast: React.FC<FullscreenWeatherToastProps> = ({
                 )}
               </div>
 
-              <div className="pl-1">
-                {renderIcon(notification.iconType)}
-              </div>
+              <motion.div
+                initial={{ scale: 0.65, rotate: -10, opacity: 0 }}
+                animate={{ scale: 1, rotate: 0, opacity: 1 }}
+                transition={{ delay: 0.12, type: 'spring', stiffness: 320, damping: 20 }}
+                className="pl-1 flex items-center justify-center"
+              >
+                <AnimatedWeatherIcon
+                  type={notification.iconType}
+                  variant="toast"
+                  size={34}
+                />
+              </motion.div>
             </div>
 
             {/* Smooth dynamic hairline progress indicator */}

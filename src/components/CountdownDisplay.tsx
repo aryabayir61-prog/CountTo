@@ -24,8 +24,9 @@ import { MonolithView } from './styles/MonolithView';
 import { CountToRollView } from './styles/CountToRollView';
 import { FloatingMusicWidget } from './FloatingMusicWidget';
 import { KronometreControls, KronometreDirection, KronometreLap } from './KronometreControls';
+import { KronometreAlarmPlayer } from './KronometreAlarmPlayer';
 import { formatLocaleDate, getTurkeyTime, TurkeyCurrentTime } from '../utils/time';
-import { playCelebrationChime, playCompletionSound, playLiquidPopSound, playTickSound } from '../utils/audio';
+import { playCelebrationChime, playCompletionSound, playHoverClickSound, playLiquidPopSound, playTickSound } from '../utils/audio';
 import { fireCelebrationConfetti } from '../utils/confetti';
 
 interface CountdownDisplayProps {
@@ -121,11 +122,62 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
   const kronoPrevSecondRef = useRef<number>(-1);
   const lastAppliedNonceRef = useRef<number>(0);
 
+  // Kronometre completion morph & YouTube alarm state
+  type KronoCompletionPhase = 'idle' | 'expanding' | 'rectangle' | 'returning';
+  const [kronoPhase, setKronoPhase] = useState<KronoCompletionPhase>('idle');
+  const [isAlarmPlaying, setIsAlarmPlaying] = useState<boolean>(false);
+  const [alarmMuted, setAlarmMuted] = useState<boolean>(false);
+  const [alarmRemainingSec, setAlarmRemainingSec] = useState<number>(12);
+  const [alarmProgressPct, setAlarmProgressPct] = useState<number>(0);
+  const [justReturnedFromKrono, setJustReturnedFromKrono] = useState<boolean>(false);
+  const kronoPhaseTimerRef = useRef<number | null>(null);
+  const kronoReturnBannerTimerRef = useRef<number | null>(null);
+
+  const clearKronoPhaseTimers = useCallback(() => {
+    if (kronoPhaseTimerRef.current) {
+      window.clearTimeout(kronoPhaseTimerRef.current);
+      kronoPhaseTimerRef.current = null;
+    }
+    if (kronoReturnBannerTimerRef.current) {
+      window.clearTimeout(kronoReturnBannerTimerRef.current);
+      kronoReturnBannerTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearKronoPhaseTimers, [clearKronoPhaseTimers]);
+
+  const finishAlarmAndReturnToClock = useCallback(() => {
+    if (kronoPhase === 'returning' || kronoPhase === 'idle') return;
+    clearKronoPhaseTimers();
+    setIsAlarmPlaying(false);
+    setKronoPhase('returning');
+
+    kronoPhaseTimerRef.current = window.setTimeout(() => {
+      kronoPhaseTimerRef.current = null;
+      setKronoPhase('idle');
+      setKronoRunning(false);
+      kronoStartedPerfRef.current = null;
+      setJustReturnedFromKrono(true);
+      onExitKronometre?.();
+
+      kronoReturnBannerTimerRef.current = window.setTimeout(() => {
+        kronoReturnBannerTimerRef.current = null;
+        setJustReturnedFromKrono(false);
+      }, 900);
+    }, 440);
+  }, [kronoPhase, clearKronoPhaseTimers, onExitKronometre]);
+
   // Sync activation signal from /kronometre sticky note command
   useEffect(() => {
     if (!kronometreSignal) return;
     if (kronometreSignal.active && kronometreSignal.nonce !== lastAppliedNonceRef.current) {
       lastAppliedNonceRef.current = kronometreSignal.nonce;
+      clearKronoPhaseTimers();
+      setKronoPhase('idle');
+      setIsAlarmPlaying(false);
+      setAlarmMuted(false);
+      setAlarmProgressPct(0);
+      setJustReturnedFromKrono(false);
       const preset = Math.max(0, kronometreSignal.presetMs || 0);
       setKronoRunning(false);
       kronoStartedPerfRef.current = null;
@@ -137,10 +189,13 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
       kronoPrevSecondRef.current = Math.floor(preset / 1000);
       playLiquidPopSound(0.16);
     } else if (!kronometreSignal.active) {
+      clearKronoPhaseTimers();
       setKronoRunning(false);
+      setKronoPhase('idle');
+      setIsAlarmPlaying(false);
       kronoStartedPerfRef.current = null;
     }
-  }, [kronometreSignal]);
+  }, [kronometreSignal, clearKronoPhaseTimers]);
 
   // High-precision stopwatch / timer ticker
   useEffect(() => {
@@ -175,14 +230,20 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
           setKronoRunning(false);
           setKronoBaseMs(0);
           kronoStartedPerfRef.current = null;
+          setControlsVisible(true);
           fireCelebrationConfetti();
-          if (soundEnabled) {
-            if (event.completionSound) {
-              playCompletionSound(event.completionSound, 0.25);
-            } else {
-              playCelebrationChime(0.24);
-            }
-          }
+
+          // Begin clock expansion morph -> luminous rectangle + YouTube alarm audio
+          clearKronoPhaseTimers();
+          setAlarmMuted(false);
+          setAlarmProgressPct(0);
+          setIsAlarmPlaying(true);
+          setKronoPhase('expanding');
+
+          kronoPhaseTimerRef.current = window.setTimeout(() => {
+            kronoPhaseTimerRef.current = null;
+            setKronoPhase('rectangle');
+          }, 420);
         }
       }
     };
@@ -199,7 +260,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
     kronoBaseMs,
     soundEnabled,
     event.showMilliseconds,
-    event.completionSound,
+    clearKronoPhaseTimers,
   ]);
 
   const handleKronoSetTimeParts = useCallback((h: number, m: number, s: number) => {
@@ -397,6 +458,14 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
     };
   }, [isFullscreen, handleUserActivity]);
 
+  // Pre-render & buffer the YouTube alarm sound in the background once <= 1 minute remains (or timer <= 1 min)
+  const shouldPreloadAlarm =
+    isKronometreActive &&
+    kronoDirection === 'down' &&
+    ((kronoDisplayMs > 0 && kronoDisplayMs <= 62_000) || isAlarmPlaying || kronoPhase !== 'idle');
+
+  const isAlarmOverlayPhase = isKronometreActive && kronoPhase !== 'idle';
+
   return (
     <div 
       className={`relative w-full max-w-5xl mx-auto flex flex-col items-center justify-center transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
@@ -408,6 +477,25 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
       }`}
       onClick={handleUserActivity}
     >
+      {/* Hidden Background Pre-Loader & Player for Kronometre Alarm Sound (uZ0ALVO8Jfc) */}
+      <KronometreAlarmPlayer
+        shouldPreload={shouldPreloadAlarm}
+        isPlaying={isAlarmPlaying}
+        isMuted={alarmMuted}
+        onProgress={(remSec, pct) => {
+          setAlarmRemainingSec(remSec);
+          setAlarmProgressPct(pct);
+        }}
+        onEnded={finishAlarmAndReturnToClock}
+        onFallbackTrigger={() => {
+          if (event.completionSound) {
+            playCompletionSound(event.completionSound, 0.25);
+          } else {
+            playCelebrationChime(0.24);
+          }
+        }}
+      />
+
       {/* Dynamic Animated Content Container */}
       <motion.div
         animate={{
@@ -420,139 +508,324 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
         }}
         className="w-full flex flex-col items-center justify-center"
       >
-        {/* Event Header Information */}
-        <motion.div
-          initial={playClockIntro ? { opacity: 0, y: 18, filter: 'blur(6px)' } : false}
-          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-          transition={{ duration: 0.45, delay: playClockIntro ? 0.04 : 0, ease: [0.16, 1, 0.3, 1] }}
-          className="text-center mb-8 sm:mb-12 max-w-2xl px-2 transition-all duration-300"
-        >
-          {/* Category & Status Line */}
-          {!isFinished && !isKronometreActive && (
-            <div className="flex items-center justify-center gap-2 text-xs sm:text-sm text-neutral-400 mb-3 tracking-wide flex-wrap">
-              <span className="flex items-center gap-1.5 font-medium text-neutral-300">
-                <Calendar className="w-3.5 h-3.5 text-neutral-400" />
-                {formatLocaleDate(event.targetDate)}
-              </span>
-              <span aria-hidden="true" className="text-neutral-600">·</span>
-              <span className="flex items-center gap-1 text-neutral-300">
-                <Clock className="w-3.5 h-3.5 text-neutral-400" />
-                Geri Sayım Aktif
-              </span>
-            </div>
-          )}
+        {/* Event Header Information (Collapses gracefully when the completion rectangle owns the stage) */}
+        <AnimatePresence initial={false}>
+          {!isAlarmOverlayPhase && (
+            <motion.div
+              key="countdown-header-wrapper"
+              initial={
+                justReturnedFromKrono
+                  ? { opacity: 0, y: -14, filter: 'blur(6px)' }
+                  : playClockIntro
+                    ? { opacity: 0, y: 18, filter: 'blur(6px)' }
+                    : false
+              }
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              exit={{ opacity: 0, y: -18, filter: 'blur(8px)' }}
+              transition={{ duration: 0.42, delay: playClockIntro ? 0.04 : 0, ease: [0.16, 1, 0.3, 1] }}
+              className="text-center mb-8 sm:mb-12 max-w-2xl px-2"
+            >
+              {/* Category & Status Line */}
+              {!isFinished && !isKronometreActive && (
+                <div className="flex items-center justify-center gap-2 text-xs sm:text-sm text-neutral-400 mb-3 tracking-wide flex-wrap">
+                  <span className="flex items-center gap-1.5 font-medium text-neutral-300">
+                    <Calendar className="w-3.5 h-3.5 text-neutral-400" />
+                    {formatLocaleDate(event.targetDate)}
+                  </span>
+                  <span aria-hidden="true" className="text-neutral-600">·</span>
+                  <span className="flex items-center gap-1 text-neutral-300">
+                    <Clock className="w-3.5 h-3.5 text-neutral-400" />
+                    Geri Sayım Aktif
+                  </span>
+                </div>
+              )}
 
-          {/* Animated Header Morph: Şu Anki Saat <-> Kronometre */}
-          <AnimatePresence mode="wait" initial={false}>
-            {isKronometreActive ? (
-              <motion.div
-                key={`hdr-kronometre-${kronometreSignal?.label || ''}`}
-                initial={{ opacity: 0, y: -14, filter: 'blur(6px)' }}
-                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                exit={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
-                transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-              >
-                <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white mb-2.5 text-balance leading-tight">
-                  {kronometreSignal?.label ? kronometreSignal.label : 'Kronometre'}
-                </h1>
-                <p className="text-sm sm:text-base text-neutral-400 font-normal">
-                  {kronoRunning
-                    ? kronoDirection === 'up'
-                      ? 'İleri sayım çalışıyor'
-                      : 'Geri sayım çalışıyor'
-                    : 'Saati, dakikayı ve saniyeyi kolayca ayarla'}
-                </p>
-              </motion.div>
-            ) : (
-              <motion.div
-                key={`hdr-standard-${isFinished ? 'clock' : event?.id}`}
-                initial={{ opacity: 0, y: -12, filter: 'blur(6px)' }}
-                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                exit={{ opacity: 0, y: 12, filter: 'blur(6px)' }}
-                transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-              >
-                <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white mb-3 text-balance leading-tight">
-                  {isFinished ? 'Şu Anki Saat' : event?.title}
-                </h1>
-
-                {isFinished ? (
-                  <p className="text-sm sm:text-base text-neutral-400 font-normal mt-2">
-                    {trTime.dateFormatted}
-                  </p>
-                ) : (
-                  event?.notes && (
-                    <p className="text-sm sm:text-base text-neutral-300/80 leading-relaxed font-normal mt-2">
-                      {event.notes}
+              {/* Animated Header Morph: Şu Anki Saat <-> Kronometre */}
+              <AnimatePresence mode="wait" initial={false}>
+                {isKronometreActive ? (
+                  <motion.div
+                    key={`hdr-kronometre-${kronometreSignal?.label || ''}`}
+                    initial={{ opacity: 0, y: -14, filter: 'blur(6px)' }}
+                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                    exit={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
+                    transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+                  >
+                    <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white mb-2.5 text-balance leading-tight">
+                      {kronometreSignal?.label ? kronometreSignal.label : 'Kronometre'}
+                    </h1>
+                    <p className="text-sm sm:text-base text-neutral-400 font-normal">
+                      {kronoRunning
+                        ? kronoDirection === 'up'
+                          ? 'İleri sayım çalışıyor'
+                          : 'Geri sayım çalışıyor'
+                        : 'Saati, dakikayı ve saniyeyi kolayca ayarla'}
                     </p>
-                  )
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.div>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key={`hdr-standard-${isFinished ? 'clock' : event?.id}`}
+                    initial={{ opacity: 0, y: -12, filter: 'blur(6px)' }}
+                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                    exit={{ opacity: 0, y: 12, filter: 'blur(6px)' }}
+                    transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+                  >
+                    <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white mb-3 text-balance leading-tight">
+                      {isFinished ? 'Şu Anki Saat' : event?.title}
+                    </h1>
 
-        {/* Main Interactive Animated Countdown / Turkey Clock / Kronometre Area */}
+                    {isFinished ? (
+                      <p className="text-sm sm:text-base text-neutral-400 font-normal mt-2">
+                        {trTime.dateFormatted}
+                      </p>
+                    ) : (
+                      event?.notes && (
+                        <p className="text-sm sm:text-base text-neutral-300/80 leading-relaxed font-normal mt-2">
+                          {event.notes}
+                        </p>
+                      )
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Main Interactive Animated Countdown / Turkey Clock / Kronometre -> Expanded Completion Rectangle */}
         <motion.div
           initial={playClockIntro ? { opacity: 0, y: 26, scale: 0.96, filter: 'blur(6px)' } : false}
           animate={{
             opacity: 1,
             y: 0,
             filter: 'blur(0px)',
-            scale: isKronometreActive ? [0.975, 1.01, 1] : 1,
+            scale: 1,
           }}
           transition={{ duration: 0.52, delay: playClockIntro ? 0.14 : 0, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full flex items-center justify-center my-2 sm:my-6 transition-all duration-500"
+          className="relative w-full flex items-center justify-center my-2 sm:my-6"
         >
-          {event.style === 'countTo' && (
-            <CountToRollView
-              time={effectiveDisplayTime}
-              theme={theme}
-              showMilliseconds={event.showMilliseconds}
-              hideDays={isFinished || isKronometreActive}
-              isVertical={isVertical}
-            />
+          {/* Clock & Digits Stage (Visibly swells & expands outward into the rectangle when Kronometre finishes) */}
+          {(!isAlarmOverlayPhase || kronoPhase === 'expanding') && (
+            <motion.div
+              key={justReturnedFromKrono ? 'clock-stage-return' : 'clock-stage-active'}
+              initial={
+                justReturnedFromKrono
+                  ? { opacity: 0, scale: 1.08, filter: 'blur(8px)' }
+                  : false
+              }
+              animate={
+                kronoPhase === 'expanding'
+                  ? { opacity: 0, scale: 1.24, filter: 'blur(12px)' }
+                  : { opacity: 1, scale: 1, filter: 'blur(0px)' }
+              }
+              transition={{
+                duration: kronoPhase === 'expanding' ? 0.42 : 0.52,
+                ease: [0.16, 1, 0.3, 1],
+              }}
+              className={`${
+                kronoPhase === 'expanding'
+                  ? 'absolute inset-0 pointer-events-none'
+                  : 'relative'
+              } w-full flex items-center justify-center`}
+            >
+              {event.style === 'countTo' && (
+                <CountToRollView
+                  time={effectiveDisplayTime}
+                  theme={theme}
+                  showMilliseconds={event.showMilliseconds}
+                  hideDays={isFinished || isKronometreActive}
+                  isVertical={isVertical}
+                />
+              )}
+              {event.style === 'flip' && (
+                <FlipCardView
+                  time={effectiveDisplayTime}
+                  theme={theme}
+                  showMilliseconds={event.showMilliseconds}
+                  hideDays={isFinished || isKronometreActive}
+                  isVertical={isVertical}
+                />
+              )}
+              {event.style === 'orbital' && (
+                <OrbitalRingsView
+                  time={effectiveDisplayTime}
+                  theme={theme}
+                  showMilliseconds={event.showMilliseconds}
+                  hideDays={isFinished || isKronometreActive}
+                  isVertical={isVertical}
+                />
+              )}
+              {event.style === 'kinetic' && (
+                <KineticRollView
+                  time={effectiveDisplayTime}
+                  theme={theme}
+                  showMilliseconds={event.showMilliseconds}
+                  hideDays={isFinished || isKronometreActive}
+                  isVertical={isVertical}
+                />
+              )}
+              {event.style === 'monolith' && (
+                <MonolithView
+                  time={effectiveDisplayTime}
+                  theme={theme}
+                  showMilliseconds={event.showMilliseconds}
+                  hideDays={isFinished || isKronometreActive}
+                  isVertical={isVertical}
+                />
+              )}
+            </motion.div>
           )}
-          {event.style === 'flip' && (
-            <FlipCardView
-              time={effectiveDisplayTime}
-              theme={theme}
-              showMilliseconds={event.showMilliseconds}
-              hideDays={isFinished || isKronometreActive}
-              isVertical={isVertical}
-            />
-          )}
-          {event.style === 'orbital' && (
-            <OrbitalRingsView
-              time={effectiveDisplayTime}
-              theme={theme}
-              showMilliseconds={event.showMilliseconds}
-              hideDays={isFinished || isKronometreActive}
-              isVertical={isVertical}
-            />
-          )}
-          {event.style === 'kinetic' && (
-            <KineticRollView
-              time={effectiveDisplayTime}
-              theme={theme}
-              showMilliseconds={event.showMilliseconds}
-              hideDays={isFinished || isKronometreActive}
-              isVertical={isVertical}
-            />
-          )}
-          {event.style === 'monolith' && (
-            <MonolithView
-              time={effectiveDisplayTime}
-              theme={theme}
-              showMilliseconds={event.showMilliseconds}
-              hideDays={isFinished || isKronometreActive}
-              isVertical={isVertical}
-            />
-          )}
+
+          {/* Morphed Completion Rectangle (Clock digits expand directly into this glowing rectangle) */}
+          <AnimatePresence>
+            {isAlarmOverlayPhase && (
+              <motion.div
+                key="kronometre-completed-rectangle"
+                initial={{ opacity: 0, scale: 0.72, filter: 'blur(12px)' }}
+                animate={
+                  kronoPhase === 'returning'
+                    ? { opacity: 0, scale: 0.88, filter: 'blur(10px)' }
+                    : kronoPhase === 'expanding'
+                      ? { opacity: 0.9, scale: 1.03, filter: 'blur(2px)' }
+                      : { opacity: 1, scale: 1, filter: 'blur(0px)' }
+                }
+                exit={{ opacity: 0, scale: 0.88, filter: 'blur(10px)' }}
+                transition={{ duration: 0.46, ease: [0.16, 1, 0.3, 1] }}
+                className="relative w-full max-w-2xl mx-4 rounded-2xl border backdrop-blur-2xl px-6 py-9 sm:px-12 sm:py-12 flex flex-col items-center justify-center text-center overflow-hidden shadow-2xl"
+                style={{
+                  backgroundColor: 'rgba(10, 12, 18, 0.78)',
+                  borderColor: `${theme.primary}66`,
+                  boxShadow: `0 28px 80px -16px ${theme.glow}, inset 0 1px 0 rgba(255,255,255,0.14)`,
+                }}
+              >
+                {/* Subtle Ambient Theme Aura Inside Rectangle */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 pointer-events-none opacity-25"
+                  style={{
+                    background: `radial-gradient(circle at 50% 25%, ${theme.primary}55, transparent 70%)`,
+                  }}
+                />
+
+                {/* Quiet Audio Wave Indicator + Unboxed Status Text */}
+                <div className="relative z-10 flex items-center justify-center gap-2.5 text-xs sm:text-sm font-medium text-neutral-300 mb-3">
+                  <span className="inline-flex items-end gap-0.5 h-3.5" aria-hidden="true">
+                    {[0.55, 1, 0.7, 0.9].map((h, i) => (
+                      <motion.span
+                        key={i}
+                        animate={
+                          !alarmMuted
+                            ? { scaleY: [0.35, h, 0.4, 1, 0.35] }
+                            : { scaleY: 0.3 }
+                        }
+                        transition={{
+                          duration: 0.9,
+                          repeat: Infinity,
+                          delay: i * 0.14,
+                          ease: 'easeInOut',
+                        }}
+                        className="w-0.5 h-full rounded-full origin-bottom"
+                        style={{ backgroundColor: theme.primary }}
+                      />
+                    ))}
+                  </span>
+                  <span>
+                    {kronometreSignal?.label
+                      ? `${kronometreSignal.label} · Süre Doldu`
+                      : 'Süre Tamamlandı'}
+                  </span>
+                </div>
+
+                {/* Main Rectangle Headline */}
+                <h2 className="relative z-10 text-3xl sm:text-5xl font-extrabold tracking-tight text-white mb-4 text-balance leading-tight">
+                  Kronometre Bitti.
+                </h2>
+
+                {/* Dynamic Alarm Countdown Message */}
+                <p className="relative z-10 text-base sm:text-xl text-neutral-200 font-medium max-w-xl leading-relaxed text-balance">
+                  CountTo{' '}
+                  <span
+                    className="inline-flex items-center justify-center min-w-[2ch] font-mono-numbers font-extrabold tabular-nums mx-0.5"
+                    style={{
+                      color: theme.primary,
+                      textShadow: `0 0 18px ${theme.glow}`,
+                    }}
+                  >
+                    <AnimatePresence mode="popLayout" initial={false}>
+                      <motion.span
+                        key={alarmRemainingSec}
+                        initial={{ y: '-55%', opacity: 0 }}
+                        animate={{ y: '0%', opacity: 1 }}
+                        exit={{ y: '55%', opacity: 0 }}
+                        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                      >
+                        {alarmRemainingSec}
+                      </motion.span>
+                    </AnimatePresence>
+                  </span>{' '}
+                  saniye sonra Şu Anki Saate Dönecektir.
+                </p>
+
+                {/* Minimal Controls inside Rectangle */}
+                <div className="relative z-10 mt-7 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      playHoverClickSound(0.06);
+                      setAlarmMuted((prev) => !prev);
+                    }}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/12 text-xs sm:text-sm font-semibold text-neutral-200 hover:text-white flex items-center gap-2 transition-colors cursor-pointer"
+                  >
+                    {alarmMuted ? (
+                      <>
+                        <Volume2 className="w-4 h-4" />
+                        <span>Alarm Sesini Aç</span>
+                      </>
+                    ) : (
+                      <>
+                        <VolumeX className="w-4 h-4" />
+                        <span>Alarmı Sustur</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      playHoverClickSound(0.07);
+                      finishAlarmAndReturnToClock();
+                    }}
+                    className="min-h-[44px] px-5 py-2 rounded-xl text-xs sm:text-sm font-bold text-neutral-950 flex items-center gap-2 transition-transform active:scale-95 cursor-pointer shadow-lg"
+                    style={{
+                      backgroundColor: theme.primary,
+                      boxShadow: `0 8px 24px -6px ${theme.glow}`,
+                    }}
+                  >
+                    <Clock className="w-4 h-4" />
+                    <span>Şimdi Saate Dön</span>
+                  </button>
+                </div>
+
+                {/* Smooth Draining Alarm Progress Edge */}
+                <div className="absolute inset-x-0 bottom-0 h-1 bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full w-full origin-left transition-transform duration-150 ease-linear"
+                    style={{
+                      transform: `scaleX(${Math.max(0, Math.min(1, 1 - alarmProgressPct / 100))})`,
+                      backgroundColor: theme.primary,
+                      boxShadow: `0 0 12px ${theme.primary}`,
+                    }}
+                  />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </motion.div>
 
-        {/* Adjustable Kronometre Controls Deck (Smoothly animates in below digits) */}
+        {/* Adjustable Kronometre Controls Deck (Smoothly animates in below digits while idle) */}
         <AnimatePresence>
-          {isKronometreActive && (
+          {isKronometreActive && kronoPhase === 'idle' && (
             <KronometreControls
               theme={theme}
               totalMs={kronoDisplayMs}
@@ -572,6 +845,9 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                 }
               }}
               onExitKronometre={() => {
+                clearKronoPhaseTimers();
+                setIsAlarmPlaying(false);
+                setKronoPhase('idle');
                 setKronoRunning(false);
                 kronoStartedPerfRef.current = null;
                 onExitKronometre?.();
@@ -621,7 +897,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
 
       {/* Dynamic Control Area - Modern Segmented Pill Design with Smooth Hide/Show Animation */}
       <AnimatePresence>
-        {controlsVisible && introStage !== 'clock' && (
+        {controlsVisible && introStage !== 'clock' && !isAlarmOverlayPhase && (
           <motion.div
             key="countdown-controls"
             initial={playControlsCascade ? { opacity: 1 } : { opacity: 0, y: 28, scale: 0.97, filter: 'blur(8px)' }}

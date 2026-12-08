@@ -760,12 +760,33 @@ export function playThemeSound(theme: ThemeId, volume = 0.28) {
   }
 }
 
+let notifSoundDuckTimer: number | null = null;
+
 /**
  * Plays a studio-grade celestial chord swell for real-time weather alerts,
  * tuned with rich polyphonic harmonics matching the active theme's aura.
  */
 export function playWeatherNotificationSound(themeId: ThemeId, volume = 0.24): void {
   try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('countto-notification-duck', {
+          detail: { source: 'sound', active: true },
+        })
+      );
+      if (notifSoundDuckTimer) {
+        window.clearTimeout(notifSoundDuckTimer);
+      }
+      notifSoundDuckTimer = window.setTimeout(() => {
+        notifSoundDuckTimer = null;
+        window.dispatchEvent(
+          new CustomEvent('countto-notification-duck', {
+            detail: { source: 'sound', active: false },
+          })
+        );
+      }, 2200);
+    }
+
     const ctx = getAudioContext();
     if (!ctx) return;
     if (ctx.state === 'suspended') {
@@ -1572,6 +1593,7 @@ const THEME_MUSICAL_PROFILES: Record<ThemeId, MusicalThemeProfile> = {
 
 interface AmbientSession {
   theme: ThemeId;
+  targetVolume: number;
   masterGain: GainNode;
   filter: BiquadFilterNode;
   activeChordGains: GainNode[];
@@ -1580,6 +1602,55 @@ interface AmbientSession {
 }
 
 let activeAmbientSession: AmbientSession | null = null;
+let ambientAlarmDuck = false;
+let ambientNotifToastDuck = false;
+let ambientNotifSoundDuck = false;
+let ambientDuckListenersAttached = false;
+
+function syncAmbientDuckGain() {
+  if (!activeAmbientSession) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const isDucking = ambientAlarmDuck || ambientNotifToastDuck || ambientNotifSoundDuck;
+    const target = ambientAlarmDuck
+      ? activeAmbientSession.targetVolume * 0.14
+      : isDucking
+        ? activeAmbientSession.targetVolume * 0.25
+        : activeAmbientSession.targetVolume;
+    activeAmbientSession.masterGain.gain.cancelScheduledValues(now);
+    activeAmbientSession.masterGain.gain.setValueAtTime(
+      activeAmbientSession.masterGain.gain.value,
+      now
+    );
+    activeAmbientSession.masterGain.gain.linearRampToValueAtTime(
+      Math.max(0.0001, target),
+      now + (isDucking ? 0.22 : 0.65)
+    );
+  } catch {
+    // Ignore
+  }
+}
+
+function ensureAmbientDuckListeners() {
+  if (ambientDuckListenersAttached || typeof window === 'undefined') return;
+  ambientDuckListenersAttached = true;
+  window.addEventListener('countto-alarm-duck', (e: Event) => {
+    ambientAlarmDuck = Boolean((e as CustomEvent<{ active?: boolean }>).detail?.active);
+    syncAmbientDuckGain();
+  });
+  window.addEventListener('countto-notification-duck', (e: Event) => {
+    const detail = (e as CustomEvent<{ source?: 'toast' | 'sound'; active?: boolean }>).detail;
+    if (!detail) return;
+    if (detail.source === 'sound') {
+      ambientNotifSoundDuck = Boolean(detail.active);
+    } else {
+      ambientNotifToastDuck = Boolean(detail.active);
+    }
+    syncAmbientDuckGain();
+  });
+}
 
 /**
  * Start or crossfade into the long, breathing cosmic ambient pad stream.
@@ -1736,14 +1807,17 @@ export function startAmbientMusic(theme: ThemeId, targetVolume = 0.048) {
     scheduleNextEvents();
     const intervalId = setInterval(scheduleNextEvents, 100);
 
+    ensureAmbientDuckListeners();
     activeAmbientSession = {
       theme,
+      targetVolume,
       masterGain,
       filter,
       activeChordGains,
       activeChordOscs,
       intervalId,
     };
+    syncAmbientDuckGain();
   } catch {
     // Ignore audio permission errors
   }
@@ -2288,7 +2362,7 @@ export function playArcadePowerupSound(volume = 0.14): void {
   }
 }
 
-export function playArcadeExplosionSound(volume = 0.18): void {
+export function playArcadeCrashSound(volume = 0.18): void {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;

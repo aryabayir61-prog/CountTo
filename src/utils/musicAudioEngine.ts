@@ -167,11 +167,87 @@ class HiddenMusicAudioEngine {
   public isShuffle: boolean = false;
   public isRepeat: boolean = false;
 
+  // Coordinated audio ducking state for notifications & alarms
+  private alarmDuck: boolean = false;
+  private notifToastDuck: boolean = false;
+  private notifSoundDuck: boolean = false;
+  private currentDuckVolume: number = 100;
+  private duckRampTimer: number | null = null;
+
   constructor() {
     if (typeof window !== 'undefined') {
       this.initHtml5Audio();
       this.initApi();
+      this.initDuckListeners();
     }
+  }
+
+  private getTargetVolume(): number {
+    if (this.alarmDuck) return 12;
+    if (this.notifToastDuck || this.notifSoundDuck) return 22;
+    return 100;
+  }
+
+  private syncDuckVolume() {
+    const nextTarget = this.getTargetVolume();
+    if (this.duckRampTimer) {
+      window.clearInterval(this.duckRampTimer);
+      this.duckRampTimer = null;
+    }
+
+    const startVol = this.currentDuckVolume;
+    if (startVol === nextTarget) {
+      this.applyEngineVolume(nextTarget);
+      return;
+    }
+
+    const isDuckingDown = nextTarget < startVol;
+    const steps = isDuckingDown ? 6 : 12;
+    const stepMs = isDuckingDown ? 40 : 50;
+    let step = 0;
+
+    this.duckRampTimer = window.setInterval(() => {
+      step += 1;
+      const t = Math.min(1, step / steps);
+      const eased = isDuckingDown ? 1 - Math.pow(1 - t, 2) : t * (2 - t);
+      const vol = Math.round(startVol + (nextTarget - startVol) * eased);
+      this.currentDuckVolume = vol;
+      this.applyEngineVolume(vol);
+
+      if (step >= steps) {
+        this.currentDuckVolume = nextTarget;
+        if (this.duckRampTimer) {
+          window.clearInterval(this.duckRampTimer);
+          this.duckRampTimer = null;
+        }
+      }
+    }, stepMs);
+  }
+
+  private applyEngineVolume(vol: number) {
+    try {
+      this.player?.setVolume?.(vol);
+    } catch {}
+    if (this.html5Audio) {
+      this.html5Audio.volume = Math.max(0, Math.min(1, vol / 100));
+    }
+  }
+
+  private initDuckListeners() {
+    window.addEventListener('countto-alarm-duck', (e: Event) => {
+      this.alarmDuck = Boolean((e as CustomEvent<{ active?: boolean }>).detail?.active);
+      this.syncDuckVolume();
+    });
+    window.addEventListener('countto-notification-duck', (e: Event) => {
+      const detail = (e as CustomEvent<{ source?: 'toast' | 'sound'; active?: boolean }>).detail;
+      if (!detail) return;
+      if (detail.source === 'sound') {
+        this.notifSoundDuck = Boolean(detail.active);
+      } else {
+        this.notifToastDuck = Boolean(detail.active);
+      }
+      this.syncDuckVolume();
+    });
   }
 
   private initHtml5Audio() {
@@ -334,7 +410,7 @@ class HiddenMusicAudioEngine {
                 this.duration = this.currentTrack?.durationSec || 180;
               }
               try {
-                this.player.setVolume?.(100);
+                this.player.setVolume?.(this.getTargetVolume());
               } catch {}
               this.startProgressTracker();
               this.emit();
@@ -624,7 +700,7 @@ class HiddenMusicAudioEngine {
         } catch {}
       }
       try {
-        this.player.setVolume?.(100);
+        this.player.setVolume?.(this.getTargetVolume());
       } catch {}
       this.player.loadVideoById({
         videoId: vid,
