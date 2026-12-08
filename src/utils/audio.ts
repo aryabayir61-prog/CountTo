@@ -1138,6 +1138,216 @@ export function playWeatherExitSound(themeId: ThemeId, volume = 0.15): void {
   }
 }
 
+/**
+ * Plays an upbeat, playful, urgent-reminder notification jingle ("Hurry up!")
+ * using snappy marimba/pluck harmonics + bouncy chime double-tap, while
+ * softly ducking background theme audio.
+ */
+export function playThemeUrgencyPromoSound(volume = 0.28): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('countto-notification-duck', {
+          detail: { source: 'sound', active: true },
+        })
+      );
+      if (notifSoundDuckTimer) {
+        window.clearTimeout(notifSoundDuckTimer);
+      }
+      notifSoundDuckTimer = window.setTimeout(() => {
+        notifSoundDuckTimer = null;
+        window.dispatchEvent(
+          new CustomEvent('countto-notification-duck', {
+            detail: { source: 'sound', active: false },
+          })
+        );
+      }, 1900);
+    }
+
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume();
+    }
+
+    const now = ctx.currentTime;
+
+    const masterFilter = ctx.createBiquadFilter();
+    masterFilter.type = 'lowpass';
+    masterFilter.Q.setValueAtTime(1.8, now);
+    masterFilter.frequency.setValueAtTime(4200, now);
+    masterFilter.frequency.exponentialRampToValueAtTime(1600, now + 1.5);
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(volume, now);
+    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.65);
+
+    masterFilter.connect(masterGain);
+    masterGain.connect(ctx.destination);
+
+    // 1. Snappy playful ascending marimba/pluck run (hurry-up energy)
+    const runNotes = [
+      { freq: 523.25, delay: 0.0, dur: 0.16 },   // C5
+      { freq: 659.25, delay: 0.085, dur: 0.16 }, // E5
+      { freq: 783.99, delay: 0.17, dur: 0.16 },  // G5
+      { freq: 880.0, delay: 0.255, dur: 0.18 },  // A5
+      { freq: 1046.5, delay: 0.34, dur: 0.26 },  // C6
+    ];
+
+    runNotes.forEach(({ freq, delay, dur }) => {
+      const osc = ctx.createOscillator();
+      const overtone = ctx.createOscillator();
+      const voiceGain = ctx.createGain();
+      const start = now + delay;
+
+      osc.type = 'triangle';
+      // Tiny upward pitch bounce for playful cartoonish crispness
+      osc.frequency.setValueAtTime(freq * 0.96, start);
+      osc.frequency.exponentialRampToValueAtTime(freq, start + 0.025);
+
+      overtone.type = 'sine';
+      overtone.frequency.setValueAtTime(freq * 2, start);
+
+      const overtoneGain = ctx.createGain();
+      overtoneGain.gain.setValueAtTime(0.18, start);
+      overtoneGain.gain.exponentialRampToValueAtTime(0.001, start + 0.06);
+
+      voiceGain.gain.setValueAtTime(0.0001, start);
+      voiceGain.gain.linearRampToValueAtTime(0.42, start + 0.012);
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      osc.connect(voiceGain);
+      overtone.connect(overtoneGain);
+      overtoneGain.connect(voiceGain);
+      voiceGain.connect(masterFilter);
+
+      osc.start(start);
+      overtone.start(start);
+      osc.stop(start + dur + 0.03);
+      overtone.stop(start + dur + 0.03);
+    });
+
+    // 2. Bouncy bass pizzicato anchor on beat 1 & 3
+    [
+      { freq: 261.63, delay: 0.0 },
+      { freq: 392.0, delay: 0.34 },
+    ].forEach(({ freq, delay }) => {
+      const bass = ctx.createOscillator();
+      const bassGain = ctx.createGain();
+      const start = now + delay;
+
+      bass.type = 'sine';
+      bass.frequency.setValueAtTime(freq * 1.15, start);
+      bass.frequency.exponentialRampToValueAtTime(freq, start + 0.045);
+
+      bassGain.gain.setValueAtTime(0.0001, start);
+      bassGain.gain.linearRampToValueAtTime(0.32, start + 0.014);
+      bassGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+
+      bass.connect(bassGain);
+      bassGain.connect(masterFilter);
+      bass.start(start);
+      bass.stop(start + 0.25);
+    });
+
+    // 3. Playful "tik-tik!" double urgency bell accent at the end
+    [
+      { freq: 1174.66, delay: 0.56, dur: 0.24 }, // D6
+      { freq: 1318.51, delay: 0.69, dur: 0.65 }, // E6 sparkle
+      { freq: 1567.98, delay: 0.71, dur: 0.55 }, // G6 fifth shimmer
+    ].forEach(({ freq, delay, dur }, idx) => {
+      const osc = ctx.createOscillator();
+      const voiceGain = ctx.createGain();
+      const start = now + delay;
+
+      osc.type = idx === 2 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+
+      voiceGain.gain.setValueAtTime(0.0001, start);
+      voiceGain.gain.linearRampToValueAtTime(idx === 2 ? 0.22 : 0.36, start + 0.014);
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      osc.connect(voiceGain);
+      voiceGain.connect(masterFilter);
+      osc.start(start);
+      osc.stop(start + dur + 0.04);
+    });
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+/**
+ * Plays a soft playful wooden bubble pop when the promo slideshow glides to the next theme.
+ */
+export function playThemePromoSlideTick(stepIndex = 1, volume = 0.09): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume();
+    }
+
+    const now = ctx.currentTime;
+    const baseFreq = stepIndex === 1 ? 659.25 : 783.99;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(baseFreq * 0.78, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.12, now + 0.065);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+/**
+ * Plays a gentle playful descending two-note chime when the promo banner finishes all slides.
+ */
+export function playThemePromoExitSound(volume = 0.13): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume();
+    }
+
+    const now = ctx.currentTime;
+    [
+      { freq: 783.99, delay: 0.0, dur: 0.22 },
+      { freq: 523.25, delay: 0.08, dur: 0.32 },
+    ].forEach(({ freq, delay, dur }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = now + delay;
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(volume, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + dur + 0.03);
+    });
+  } catch {
+    // Ignore audio errors
+  }
+}
+
 /* ===================================================================================
    PURE LONG-EVOLVING COSMIC AMBIENT PAD ENGINE
    - Sadece o çok sevilen, uzun giden, nefes alan sinematik akor dalgaları

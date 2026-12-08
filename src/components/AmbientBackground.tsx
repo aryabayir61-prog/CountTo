@@ -21,6 +21,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
   const ytPlayerRef = useRef<any>(null);
   const enforceStartRef = useRef<boolean>(true);
   const [isVideoReady, setIsVideoReady] = useState<boolean>(false);
+  const [coverSrc, setCoverSrc] = useState<string>(videoConfig?.thumbnailUrl ?? '');
 
   // Coordinated audio ducking refs (alarm -> 12%, notification -> 22%, normal -> 100%)
   const currentVolumeRef = useRef<number>(100);
@@ -29,6 +30,10 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
   const notifToastDuckRef = useRef<boolean>(false);
   const notifSoundDuckRef = useRef<boolean>(false);
   const volumeRampTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setCoverSrc(videoConfig?.thumbnailUrl ?? '');
+  }, [videoConfig?.thumbnailUrl, videoId]);
 
   // Subtle floating dust/constellation canvas
   useEffect(() => {
@@ -106,7 +111,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
     };
   }, [theme.primary]);
 
-  // YouTube Video Background for Video Themes (No captions/UI clues, Sound On by default, Exact start timestamp)
+  // YouTube Video Background for Video Themes (Zero YT UI/end-screens/spinners, Full HD quality, Smooth looping)
   useEffect(() => {
     if (!videoId) {
       setIsVideoReady(false);
@@ -116,11 +121,25 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
     let isDisposed = false;
     let apiPollTimer: number | null = null;
     let guardTimer: number | null = null;
-    let revealTimer: number | null = null;
-    let hasRevealed = false;
     let unlockListenersAttached = false;
+    let initialTitleCleared = false;
+    let playingAdvancingMs = 0;
+    let bufferingSinceMs: number | null = null;
+    let stalledSinceMs: number | null = null;
+    let lastObservedTime: number | null = null;
+    let mountTimeMs = Date.now();
+    let forcedMutedFallback = false;
+    let loopSeekCooldownUntil = 0;
+    let isCurrentlyVisible = false;
+
     enforceStartRef.current = true;
     setIsVideoReady(false);
+
+    const setVisibleSafely = (visible: boolean) => {
+      if (isDisposed || isCurrentlyVisible === visible) return;
+      isCurrentlyVisible = visible;
+      setIsVideoReady(visible);
+    };
 
     const stripYouTubeCaptions = (p: any) => {
       try {
@@ -131,18 +150,6 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       } catch {
         // Ignore if module isn't loaded
       }
-    };
-
-    const scheduleVideoReveal = () => {
-      if (hasRevealed || revealTimer || isDisposed) return;
-      // Wait for YouTube's initial title/logo overlay fade-out before revealing
-      revealTimer = window.setTimeout(() => {
-        revealTimer = null;
-        if (!isDisposed) {
-          hasRevealed = true;
-          setIsVideoReady(true);
-        }
-      }, 2800);
     };
 
     const detachUnlockListeners = () => {
@@ -157,18 +164,20 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       if (!p || isDisposed) return;
       try {
         stripYouTubeCaptions(p);
+        forcedMutedFallback = false;
         p.unMute?.();
         p.setVolume?.(currentVolumeRef.current);
         if (startSeconds > 0) {
           const cur = p.getCurrentTime?.();
-          if (typeof cur === 'number' && cur < startSeconds - 0.25) {
+          if (typeof cur === 'number' && cur < startSeconds - 1.5) {
             p.seekTo?.(startSeconds, true);
           }
         }
         const st = p.getPlayerState?.();
-        if (st !== 1) {
+        if (st !== 1 && st !== 3) {
           p.playVideo?.();
         }
+        detachUnlockListeners();
       } catch {
         // Ignore transient YT API errors
       }
@@ -198,9 +207,12 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
           ? window.location.origin
           : 'https://localhost';
 
+      mountTimeMs = Date.now();
+
       try {
         ytPlayerRef.current = new window.YT.Player(targetEl, {
           videoId,
+          host: 'https://www.youtube-nocookie.com',
           width: '100%',
           height: '100%',
           playerVars: {
@@ -233,8 +245,13 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
               try {
                 p.unMute?.();
                 p.setVolume?.(currentVolumeRef.current);
+                // Do NOT redundantly seekTo(startSeconds) here — playerVars.start already buffered it;
+                // seeking again discards the preloaded head chunk and causes double buffering.
                 if (startSeconds > 0) {
-                  p.seekTo?.(startSeconds, true);
+                  const cur = p.getCurrentTime?.();
+                  if (typeof cur === 'number' && cur < startSeconds - 1.5) {
+                    p.seekTo?.(startSeconds, true);
+                  }
                 }
                 p.playVideo?.();
               } catch {
@@ -253,37 +270,53 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
 
               if (ev.data === 1) {
                 // Playing
+                bufferingSinceMs = null;
                 try {
-                  if (p.isMuted?.()) {
+                  if (!forcedMutedFallback && p.isMuted?.()) {
                     p.unMute?.();
                   }
                   p.setVolume?.(currentVolumeRef.current);
+
                   if (startSeconds > 0) {
                     const cur = p.getCurrentTime?.();
                     if (
-                      enforceStartRef.current ||
-                      (typeof cur === 'number' && cur < startSeconds - 0.4)
+                      enforceStartRef.current &&
+                      typeof cur === 'number' &&
+                      cur < startSeconds - 1.5
                     ) {
                       enforceStartRef.current = false;
-                      if (typeof cur === 'number' && cur < startSeconds - 0.15) {
-                        p.seekTo?.(startSeconds, true);
-                      }
+                      p.seekTo?.(startSeconds, true);
+                    } else {
+                      enforceStartRef.current = false;
                     }
                   } else {
                     enforceStartRef.current = false;
                   }
+
                   if (!p.isMuted?.()) {
                     detachUnlockListeners();
+                  } else {
+                    attachUnlockListeners();
                   }
-                  scheduleVideoReveal();
                 } catch {
                   // Ignore
                 }
+              } else if (ev.data === 3) {
+                // Buffering: start clock; guardTimer veils if buffering persists beyond 280ms
+                if (bufferingSinceMs === null) {
+                  bufferingSinceMs = Date.now();
+                }
               } else if (ev.data === 0) {
-                // Ended fallback: immediately seek back to startSeconds
+                // Ended fallback: immediately veil so rel=0 channel recommendations NEVER show, then loop
+                setVisibleSafely(false);
+                playingAdvancingMs = 0;
+                lastObservedTime = null;
+                loopSeekCooldownUntil = Date.now() + 2800;
                 enforceStartRef.current = true;
                 try {
-                  p.unMute?.();
+                  if (!forcedMutedFallback) {
+                    p.unMute?.();
+                  }
                   p.setVolume?.(currentVolumeRef.current);
                   p.seekTo?.(startSeconds, true);
                   p.playVideo?.();
@@ -291,10 +324,17 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
                   // Ignore
                 }
               } else if (ev.data === -1 || ev.data === 2) {
-                // Unstarted or paused: hide paused YouTube UI and wait for gesture unlock
-                if (ev.data === 2 && hasRevealed) {
-                  setIsVideoReady(false);
-                  hasRevealed = false;
+                // Unstarted or Paused: hide immediately so YouTube's rel=0 "More from channel" drawer never flashes
+                setVisibleSafely(false);
+                playingAdvancingMs = 0;
+                lastObservedTime = null;
+                if (ev.data === 2) {
+                  // Resume right away if unexpectedly paused
+                  try {
+                    p.playVideo?.();
+                  } catch {
+                    // Ignore
+                  }
                 }
                 attachUnlockListeners();
               }
@@ -306,41 +346,124 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       }
     };
 
-    // Continuous safeguard: kills captions, keeps startSeconds floor, and loops before end-screen appears
+    // Continuous 200ms safeguard:
+    // - Prevents YouTube End Screens & rel=0 channel recommendation shelves by looping 25s before end
+    // - Uses loopSeekCooldownUntil so seekTo never fires multiple times in a row (kills loop re-buffering)
+    // - Recovers silently via muted autoplay if browser blocks sound on load
+    // - Veils behind crisp high-res artwork during stalls or buffering so spinners never show
     guardTimer = window.setInterval(() => {
       const p = ytPlayerRef.current;
       if (!p || isDisposed) return;
       stripYouTubeCaptions(p);
+
       try {
         const st = p.getPlayerState?.();
+        const now = Date.now();
+
         if (st === 1) {
+          bufferingSinceMs = null;
           const cur = p.getCurrentTime?.();
           const dur = p.getDuration?.();
-          if (startSeconds > 0 && typeof cur === 'number' && cur < startSeconds - 0.45) {
-            p.seekTo?.(startSeconds, true);
-          } else if (
-            typeof dur === 'number' &&
-            dur > startSeconds + 4 &&
+
+          // Correct startup drift only if significantly behind startSeconds and not mid-seek
+          if (
+            startSeconds > 0 &&
+            now > loopSeekCooldownUntil &&
             typeof cur === 'number' &&
-            cur >= dur - 0.8
+            cur < startSeconds - 1.5
           ) {
-            // Loop cleanly right before video ends so YouTube end-screen cards never flash
-            enforceStartRef.current = true;
+            loopSeekCooldownUntil = now + 2200;
             p.seekTo?.(startSeconds, true);
+            lastObservedTime = null;
+            playingAdvancingMs = 0;
+            return;
           }
-          if (p.isMuted?.()) {
-            p.unMute?.();
-            p.setVolume?.(currentVolumeRef.current);
+
+          // Compute end-screen-safe cutoff:
+          // YouTube allows creator End Screens in the last 20 seconds (dur - 20 .. dur).
+          // Looping at dur - 25 guarantees end-screen cards & rel=0 channel shelves NEVER appear.
+          if (typeof dur === 'number' && dur > startSeconds + 6 && typeof cur === 'number') {
+            const usableSpan = dur - startSeconds;
+            const safeEndCutoff =
+              usableSpan > 42
+                ? dur - 25
+                : usableSpan > 28
+                  ? dur - 22
+                  : usableSpan > 12
+                    ? startSeconds + usableSpan * 0.65
+                    : Math.max(startSeconds + 3, dur - 4);
+
+            if (cur >= safeEndCutoff && now > loopSeekCooldownUntil) {
+              // Veil smoothly right before seekTo so any brief seek buffer is invisible
+              setVisibleSafely(false);
+              playingAdvancingMs = 0;
+              lastObservedTime = null;
+              loopSeekCooldownUntil = now + 3200;
+              enforceStartRef.current = true;
+              p.seekTo?.(startSeconds, true);
+              return;
+            }
+          }
+
+          // Track genuine frame progression
+          if (typeof cur === 'number') {
+            if (lastObservedTime !== null && cur > lastObservedTime + 0.02) {
+              stalledSinceMs = null;
+              playingAdvancingMs += 200;
+
+              // Wait ~1400ms on initial mount for YouTube's top title bar fade-out;
+              // on subsequent loops/buffer recoveries, reveal immediately after 200ms of advancing frames.
+              const requiredMs = initialTitleCleared ? 200 : 1400;
+              if (playingAdvancingMs >= requiredMs) {
+                initialTitleCleared = true;
+                setVisibleSafely(true);
+              }
+            } else {
+              if (stalledSinceMs === null) stalledSinceMs = now;
+              if (now - stalledSinceMs >= 750) {
+                setVisibleSafely(false);
+                playingAdvancingMs = 0;
+              }
+            }
+            lastObservedTime = cur;
+          }
+        } else if (st === 3) {
+          // Buffering: hide quickly behind artwork so YouTube's loading spinner never shows
+          if (bufferingSinceMs === null) bufferingSinceMs = now;
+          if (now - bufferingSinceMs >= 260) {
+            setVisibleSafely(false);
+            playingAdvancingMs = 0;
+            lastObservedTime = null;
           }
         } else if (st === 0) {
-          enforceStartRef.current = true;
-          p.seekTo?.(startSeconds, true);
-          p.playVideo?.();
+          setVisibleSafely(false);
+          playingAdvancingMs = 0;
+          lastObservedTime = null;
+          if (now > loopSeekCooldownUntil) {
+            loopSeekCooldownUntil = now + 2800;
+            enforceStartRef.current = true;
+            p.seekTo?.(startSeconds, true);
+            p.playVideo?.();
+          }
+        } else if (st === -1 || st === 2) {
+          setVisibleSafely(false);
+          playingAdvancingMs = 0;
+          lastObservedTime = null;
+
+          // If browser autoplay policy keeps the player unstarted/paused for >1.05s,
+          // seamlessly start muted so video animates cleanly without freezing,
+          // and unmute cleanly when the user interacts.
+          if (!forcedMutedFallback && now - mountTimeMs >= 1050) {
+            forcedMutedFallback = true;
+            p.mute?.();
+            p.playVideo?.();
+            attachUnlockListeners();
+          }
         }
       } catch {
-        // Ignore
+        // Ignore transient YT API errors
       }
-    }, 250);
+    }, 200);
 
     if (window.YT && window.YT.Player) {
       mountPlayer();
@@ -369,7 +492,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
           }
           mountPlayer();
         }
-      }, 150);
+      }, 120);
     }
 
     return () => {
@@ -377,7 +500,6 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       detachUnlockListeners();
       if (apiPollTimer) window.clearInterval(apiPollTimer);
       if (guardTimer) window.clearInterval(guardTimer);
-      if (revealTimer) window.clearTimeout(revealTimer);
       if (ytPlayerRef.current) {
         try {
           ytPlayerRef.current.stopVideo?.();
@@ -473,7 +595,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
 
   return (
     <div className="fixed inset-0 pointer-events-none overflow-hidden z-0 transition-opacity duration-1000 opacity-100">
-      {/* Base theme gradient (kept behind video as fallback while loading) */}
+      {/* Base theme gradient (kept behind video as fallback) */}
       <div
         className={`absolute inset-0 transition-all duration-1000 ${
           hasVideo ? 'opacity-100' : 'opacity-90'
@@ -483,11 +605,39 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
         }}
       />
 
+      {/* High-resolution theme artwork backdrop: replaces any loading skeleton, stall, or loop transition */}
+      {hasVideo && coverSrc && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden">
+          <img
+            src={coverSrc}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            onError={() => {
+              if (
+                videoConfig?.thumbnailFallbackUrl &&
+                coverSrc !== videoConfig.thumbnailFallbackUrl
+              ) {
+                setCoverSrc(videoConfig.thumbnailFallbackUrl);
+              }
+            }}
+            className="w-full h-full object-cover scale-[1.06] brightness-[0.82] saturate-[1.08]"
+          />
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(ellipse at 50% 45%, rgba(4, 10, 7, 0.22) 0%, rgba(4, 10, 7, 0.56) 100%)',
+            }}
+          />
+        </div>
+      )}
+
       {/* Fullscreen Full-Bleed Video Background */}
       {hasVideo && (
         <div
-          className={`absolute inset-0 pointer-events-none overflow-hidden transition-opacity duration-700 ${
-            isVideoReady ? 'opacity-100' : 'opacity-0'
+          className={`absolute inset-0 pointer-events-none overflow-hidden transition-opacity ${
+            isVideoReady ? 'opacity-100 duration-700' : 'opacity-0 duration-200'
           }`}
         >
           <div
@@ -497,10 +647,10 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
               height: 'max(100vh, 56.25vw)',
             }}
           >
-            {/* 14% overscan crops top title bar, Watch Later, bottom YouTube watermark, and edge captions */}
+            {/* 18% overscan cleanly crops top title bar, Watch Later, bottom YouTube watermark, and edge captions without degrading HD stream quality */}
             <div
               ref={ytContainerRef}
-              className="w-full h-full pointer-events-none scale-[1.14]"
+              className="w-full h-full pointer-events-none scale-[1.18]"
             />
 
             {/* Seamless Feathered Corner Blur masking creator watermarks invisibly */}

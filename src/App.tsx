@@ -13,6 +13,7 @@ import {
   stopAmbientMusic,
   playWeatherNotificationSound,
   playWeatherExitSound,
+  playThemeUrgencyPromoSound,
   playHourlyChimeSound,
   playArcadeExplosionSound
 } from './utils/audio';
@@ -28,6 +29,7 @@ import { TheBestExperienceView } from './components/TheBestExperienceView';
 import { WeatherDevBlogView } from './components/WeatherDevBlogView';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { FullscreenWeatherToast } from './components/FullscreenWeatherToast';
+import { FullscreenThemePromoToast } from './components/FullscreenThemePromoToast';
 import { StickyNotesLayer } from './components/StickyNotesLayer';
 import { IntroducingCountToView } from './components/IntroducingCountToView';
 import { ArcadeEasterEggModal } from './components/ArcadeEasterEggModal';
@@ -169,6 +171,7 @@ export default function App() {
   const [sharingEvent, setSharingEvent] = useState<CountdownEvent | null>(null);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
   const [weatherNotification, setWeatherNotification] = useState<RealWeatherNotification | null>(null);
+  const [isThemePromoOpen, setIsThemePromoOpen] = useState<boolean>(false);
   const lastWeatherShowRef = useRef<number>(0);
   const [isVertical, setIsVertical] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -396,10 +399,10 @@ export default function App() {
     };
 
     if (isFullscreen) {
-      // 1.8s delay upon entering fullscreen for smooth graceful arrival
+      // Stagger initial weather alert after the limited-time themes promo banner completes
       const initialTimer = setTimeout(() => {
         checkWeatherAlerts(true);
-      }, 1800);
+      }, 13500);
 
       // Periodically check every 2.5 minutes in real-time
       const monitorInterval = setInterval(() => {
@@ -415,6 +418,23 @@ export default function App() {
       setWeatherNotification(null);
     }
   }, [isFullscreen, activeEvent.theme, soundEnabled]);
+
+  // Show wide limited-time themes slideshow notification a few seconds after entering fullscreen
+  useEffect(() => {
+    if (!isFullscreen) {
+      setIsThemePromoOpen(false);
+      return;
+    }
+
+    const promoTimer = window.setTimeout(() => {
+      setIsThemePromoOpen(true);
+      playThemeUrgencyPromoSound();
+    }, 3200);
+
+    return () => {
+      window.clearTimeout(promoTimer);
+    };
+  }, [isFullscreen]);
 
   // Real-time ticker effect
   useEffect(() => {
@@ -925,6 +945,13 @@ export default function App() {
       <FullscreenWeatherToast
         notification={isFullscreen ? weatherNotification : null}
         onDismiss={handleDismissWeather}
+      />
+
+      {/* Wide Limited-Time Themes Slideshow Notification in Fullscreen */}
+      <FullscreenThemePromoToast
+        isOpen={isFullscreen && isThemePromoOpen}
+        onSelectTheme={handleSelectTheme}
+        onClose={() => setIsThemePromoOpen(false)}
       />
 
       {/* Sticky Notes Layer */}

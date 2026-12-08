@@ -158,6 +158,19 @@ export const BackgroundWarmupEngine: React.FC<BackgroundWarmupEngineProps> = ({
         }
       }
 
+      // 5. Warm YouTube IFrame API script quietly so video themes boot instantaneously
+      if (!cancelled && typeof document !== 'undefined' && !document.getElementById('yt-iframe-api-script')) {
+        await waitForIdleSlice();
+        if (!cancelled && !document.getElementById('yt-iframe-api-script')) {
+          const tag = document.createElement('script');
+          tag.id = 'yt-iframe-api-script';
+          tag.src = 'https://www.youtube.com/iframe_api';
+          tag.async = true;
+          const firstScriptTag = document.getElementsByTagName('script')[0];
+          firstScriptTag?.parentNode?.insertBefore(tag, firstScriptTag);
+        }
+      }
+
       if (!cancelled) {
         hasWarmedSession = true;
       }

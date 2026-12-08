@@ -78,7 +78,7 @@ export const FullscreenWeatherToast: React.FC<FullscreenWeatherToastProps> = ({
                 <AnimatedWeatherIcon
                   type={notification.iconType}
                   variant="toast"
-                  size={34}
+                  size={38}
                 />
               </motion.div>
             </div>
