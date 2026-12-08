@@ -123,9 +123,10 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
     let guardTimer: number | null = null;
     let unlockListenersAttached = false;
     let initialTitleCleared = false;
-    let playingAdvancingMs = 0;
+    let firstPlayingAtMs: number | null = null;
+    let hasSeenTimeAdvance = false;
     let bufferingSinceMs: number | null = null;
-    let stalledSinceMs: number | null = null;
+    let lastAdvanceAtMs: number | null = null;
     let lastObservedTime: number | null = null;
     let mountTimeMs = Date.now();
     let forcedMutedFallback = false;
@@ -139,6 +140,18 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       if (isDisposed || isCurrentlyVisible === visible) return;
       isCurrentlyVisible = visible;
       setIsVideoReady(visible);
+    };
+
+    const enforceHighQuality = (p: any) => {
+      try {
+        p?.setPlaybackQualityRange?.('hd720', 'hd2160');
+        const q = p?.getPlaybackQuality?.();
+        if (!q || q === 'small' || q === 'medium' || q === 'large' || q === 'tiny') {
+          p?.setPlaybackQuality?.('hd1080');
+        }
+      } catch {
+        // Ignore if player doesn't support quality hint
+      }
     };
 
     const stripYouTubeCaptions = (p: any) => {
@@ -242,6 +255,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
                 iframe.style.pointerEvents = 'none';
               }
               stripYouTubeCaptions(p);
+              enforceHighQuality(p);
               try {
                 p.unMute?.();
                 p.setVolume?.(currentVolumeRef.current);
@@ -262,6 +276,13 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
             onApiChange: (ev: any) => {
               if (isDisposed) return;
               stripYouTubeCaptions(ev.target);
+              enforceHighQuality(ev.target);
+            },
+            onPlaybackQualityChange: (ev: any) => {
+              if (isDisposed) return;
+              if (ev?.data === 'small' || ev?.data === 'medium' || ev?.data === 'tiny') {
+                enforceHighQuality(ev.target);
+              }
             },
             onStateChange: (ev: any) => {
               if (isDisposed) return;
@@ -271,6 +292,11 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
               if (ev.data === 1) {
                 // Playing
                 bufferingSinceMs = null;
+                if (firstPlayingAtMs === null) {
+                  firstPlayingAtMs = Date.now();
+                }
+                lastAdvanceAtMs = Date.now();
+                enforceHighQuality(p);
                 try {
                   if (!forcedMutedFallback && p.isMuted?.()) {
                     p.unMute?.();
@@ -302,14 +328,16 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
                   // Ignore
                 }
               } else if (ev.data === 3) {
-                // Buffering: start clock; guardTimer veils if buffering persists beyond 280ms
+                // Buffering: start clock; guardTimer veils if buffering persists beyond 320ms
                 if (bufferingSinceMs === null) {
                   bufferingSinceMs = Date.now();
                 }
               } else if (ev.data === 0) {
                 // Ended fallback: immediately veil so rel=0 channel recommendations NEVER show, then loop
                 setVisibleSafely(false);
-                playingAdvancingMs = 0;
+                firstPlayingAtMs = null;
+                hasSeenTimeAdvance = false;
+                lastAdvanceAtMs = null;
                 lastObservedTime = null;
                 loopSeekCooldownUntil = Date.now() + 2800;
                 enforceStartRef.current = true;
@@ -326,7 +354,9 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
               } else if (ev.data === -1 || ev.data === 2) {
                 // Unstarted or Paused: hide immediately so YouTube's rel=0 "More from channel" drawer never flashes
                 setVisibleSafely(false);
-                playingAdvancingMs = 0;
+                firstPlayingAtMs = null;
+                hasSeenTimeAdvance = false;
+                lastAdvanceAtMs = null;
                 lastObservedTime = null;
                 if (ev.data === 2) {
                   // Resume right away if unexpectedly paused
@@ -375,7 +405,8 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
             loopSeekCooldownUntil = now + 2200;
             p.seekTo?.(startSeconds, true);
             lastObservedTime = null;
-            playingAdvancingMs = 0;
+            hasSeenTimeAdvance = false;
+            firstPlayingAtMs = null;
             return;
           }
 
@@ -396,7 +427,9 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
             if (cur >= safeEndCutoff && now > loopSeekCooldownUntil) {
               // Veil smoothly right before seekTo so any brief seek buffer is invisible
               setVisibleSafely(false);
-              playingAdvancingMs = 0;
+              hasSeenTimeAdvance = false;
+              firstPlayingAtMs = null;
+              lastAdvanceAtMs = null;
               lastObservedTime = null;
               loopSeekCooldownUntil = now + 3200;
               enforceStartRef.current = true;
@@ -405,39 +438,46 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
             }
           }
 
-          // Track genuine frame progression
+          // Track genuine playback progression cleanly (immune to YT postMessage polling cadence jitter)
+          if (firstPlayingAtMs === null) {
+            firstPlayingAtMs = now;
+          }
           if (typeof cur === 'number') {
-            if (lastObservedTime !== null && cur > lastObservedTime + 0.02) {
-              stalledSinceMs = null;
-              playingAdvancingMs += 200;
+            if (lastObservedTime === null || cur > lastObservedTime + 0.01) {
+              if (lastObservedTime !== null && cur > lastObservedTime + 0.01) {
+                hasSeenTimeAdvance = true;
+              }
+              lastAdvanceAtMs = now;
+              lastObservedTime = cur;
+            } else if (lastAdvanceAtMs !== null && now - lastAdvanceAtMs >= 1800) {
+              // Real playback stall (>1.8s without time movement)
+              setVisibleSafely(false);
+              hasSeenTimeAdvance = false;
+              firstPlayingAtMs = now;
+            }
 
-              // Wait ~1400ms on initial mount for YouTube's top title bar fade-out;
-              // on subsequent loops/buffer recoveries, reveal immediately after 200ms of advancing frames.
-              const requiredMs = initialTitleCleared ? 200 : 1400;
-              if (playingAdvancingMs >= requiredMs) {
+            if (hasSeenTimeAdvance) {
+              const elapsedPlaying = now - (firstPlayingAtMs ?? now);
+              const requiredMs = initialTitleCleared ? 180 : 1200;
+              if (elapsedPlaying >= requiredMs) {
                 initialTitleCleared = true;
                 setVisibleSafely(true);
               }
-            } else {
-              if (stalledSinceMs === null) stalledSinceMs = now;
-              if (now - stalledSinceMs >= 750) {
-                setVisibleSafely(false);
-                playingAdvancingMs = 0;
-              }
             }
-            lastObservedTime = cur;
           }
         } else if (st === 3) {
-          // Buffering: hide quickly behind artwork so YouTube's loading spinner never shows
+          // Buffering: hide behind artwork only if buffering persists >320ms
           if (bufferingSinceMs === null) bufferingSinceMs = now;
-          if (now - bufferingSinceMs >= 260) {
+          if (now - bufferingSinceMs >= 320) {
             setVisibleSafely(false);
-            playingAdvancingMs = 0;
+            hasSeenTimeAdvance = false;
+            firstPlayingAtMs = null;
             lastObservedTime = null;
           }
         } else if (st === 0) {
           setVisibleSafely(false);
-          playingAdvancingMs = 0;
+          hasSeenTimeAdvance = false;
+          firstPlayingAtMs = null;
           lastObservedTime = null;
           if (now > loopSeekCooldownUntil) {
             loopSeekCooldownUntil = now + 2800;
@@ -447,7 +487,8 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
           }
         } else if (st === -1 || st === 2) {
           setVisibleSafely(false);
-          playingAdvancingMs = 0;
+          hasSeenTimeAdvance = false;
+          firstPlayingAtMs = null;
           lastObservedTime = null;
 
           // If browser autoplay policy keeps the player unstarted/paused for >1.05s,
@@ -621,7 +662,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
                 setCoverSrc(videoConfig.thumbnailFallbackUrl);
               }
             }}
-            className="w-full h-full object-cover scale-[1.06] brightness-[0.82] saturate-[1.08]"
+            className="w-full h-full object-cover brightness-[0.86] saturate-[1.06]"
           />
           <div
             className="absolute inset-0 pointer-events-none"
@@ -637,7 +678,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       {hasVideo && (
         <div
           className={`absolute inset-0 pointer-events-none overflow-hidden transition-opacity ${
-            isVideoReady ? 'opacity-100 duration-700' : 'opacity-0 duration-200'
+            isVideoReady ? 'opacity-100 duration-700' : 'opacity-[0.01] duration-200'
           }`}
         >
           <div
@@ -647,10 +688,10 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
               height: 'max(100vh, 56.25vw)',
             }}
           >
-            {/* 18% overscan cleanly crops top title bar, Watch Later, bottom YouTube watermark, and edge captions without degrading HD stream quality */}
+            {/* Native 1:1 pixel overscan (114% layout box without CSS transform scaling blur) cleanly crops edge UI while keeping 1080p+ sharpness */}
             <div
               ref={ytContainerRef}
-              className="w-full h-full pointer-events-none scale-[1.18]"
+              className="w-[114%] h-[114%] -ml-[7%] -mt-[7%] pointer-events-none"
             />
 
             {/* Seamless Feathered Corner Blur masking creator watermarks invisibly */}
