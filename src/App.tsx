@@ -32,7 +32,7 @@ import { StickyNotesLayer } from './components/StickyNotesLayer';
 import { IntroducingCountToView } from './components/IntroducingCountToView';
 import { ArcadeEasterEggModal } from './components/ArcadeEasterEggModal';
 import { NewYearSnowOverlay } from './components/NewYearSnowOverlay';
-import { IntroSplashOverlay } from './components/IntroSplashOverlay';
+import { BackgroundWarmupEngine } from './components/BackgroundWarmupEngine';
 import { getRealUserCoordinates, fetchRealWeather, RealWeatherNotification } from './utils/weatherService';
 import { musicAudioEngine } from './utils/musicAudioEngine';
 import { musicPipService } from './utils/musicPipService';
@@ -181,7 +181,7 @@ export default function App() {
   const [isArcadeOpen, setIsArcadeOpen] = useState<boolean>(false);
   const arcadeBurstTimerRef = useRef<number | null>(null);
 
-  type IntroStage = 'splash' | 'navbar' | 'clock' | 'controls' | 'ready';
+  type IntroStage = 'navbar' | 'clock' | 'controls' | 'ready';
   const [introStage, setIntroStage] = useState<IntroStage>(() => {
     if (
       typeof window !== 'undefined' &&
@@ -189,20 +189,18 @@ export default function App() {
     ) {
       return 'ready';
     }
-    return 'splash';
+    return 'navbar';
   });
 
   useEffect(() => {
     if (introStage === 'ready') return;
-    const t1 = window.setTimeout(() => setIntroStage('navbar'), 1050);
-    const t2 = window.setTimeout(() => setIntroStage('clock'), 1720);
-    const t3 = window.setTimeout(() => setIntroStage('controls'), 2240);
-    const t4 = window.setTimeout(() => setIntroStage('ready'), 3250);
+    const t1 = window.setTimeout(() => setIntroStage('clock'), 560);
+    const t2 = window.setTimeout(() => setIntroStage('controls'), 1100);
+    const t3 = window.setTimeout(() => setIntroStage('ready'), 2050);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
       window.clearTimeout(t3);
-      window.clearTimeout(t4);
     };
   }, []);
 
@@ -734,13 +732,8 @@ export default function App() {
       {/* Dynamic Animated Ambient Canvas & Mesh */}
       <AmbientBackground theme={currentTheme} isFullscreen={isFullscreen} />
 
-      {/* First-Open Centered Splash Overlay ("CountTo Yükleniyor...") */}
-      <AnimatePresence>
-        {introStage === 'splash' && <IntroSplashOverlay theme={currentTheme} />}
-      </AnimatePresence>
-
-      {/* Top Bar Contract (hidden during splash & in fullscreen cinema mode) */}
-      {!isFullscreen && introStage !== 'splash' && (
+      {/* Top Bar Contract (hidden in fullscreen cinema mode for ultimate immersion) */}
+      {!isFullscreen && (
         <TopNav
           currentTheme={activeEvent.theme}
           activeView={activeView}
@@ -764,7 +757,7 @@ export default function App() {
               ? 'max-w-7xl px-4 mx-auto items-center justify-center overflow-hidden'
               : 'max-w-7xl px-4 mx-auto items-center justify-start min-h-0'
       }`}>
-        {introStage !== 'splash' && introStage !== 'navbar' && (
+        {introStage !== 'navbar' && (
         <AnimatePresence mode="wait">
           {activeView === 'display' && (
             <motion.div
@@ -867,7 +860,7 @@ export default function App() {
       </main>
 
       {/* Clean, Quiet Footer */}
-      {!isFullscreen && introStage !== 'splash' && introStage !== 'navbar' && (
+      {!isFullscreen && introStage !== 'navbar' && (
         <motion.footer
           initial={introStage === 'clock' ? { opacity: 0, y: 10 } : false}
           animate={{
@@ -944,7 +937,10 @@ export default function App() {
       )}
 
       {/* One-time 1-minute New Year atmospheric snowfall across CountTo */}
-      {introStage !== 'splash' && <NewYearSnowOverlay />}
+      {introStage !== 'navbar' && <NewYearSnowOverlay />}
+
+      {/* Silent Background Idle Pre-Render & Asset Warmup */}
+      <BackgroundWarmupEngine active={introStage === 'ready'} theme={currentTheme} />
 
       {/* Flying Dot Charge-to-Explosion Overlay */}
       <AnimatePresence>

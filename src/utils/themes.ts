@@ -21,6 +21,26 @@ export const THEMES: Record<ThemeId, ThemeConfig> = {
       thumbnailFallbackUrl: 'https://i.ytimg.com/vi/yJ6Lbsmb1lY/hq2.jpg',
     },
   },
+  minecraftkarlisehir: {
+    id: 'minecraftkarlisehir',
+    name: 'Minecraft Karlı Şehir',
+    primary: '#7dd3fc',      // frosty winter sky-300
+    secondary: '#fde68a',    // warm snowy town lantern amber-200
+    glow: 'rgba(125, 211, 252, 0.28)',
+    bgGradient: 'radial-gradient(ellipse at 50% 20%, rgba(125, 211, 252, 0.14) 0%, rgba(8, 16, 26, 0.98) 70%)',
+    cardBg: 'rgba(12, 22, 34, 0.68)',
+    cardBorder: 'rgba(125, 211, 252, 0.24)',
+    textAccent: 'text-sky-300',
+    numberColor: 'text-neutral-100',
+    labelColor: 'text-sky-200/75',
+    ringColor: '#7dd3fc',
+    videoBackground: {
+      youtubeId: 'VAW8DxKr8rg',
+      startSeconds: 7,
+      thumbnailUrl: 'https://i.ytimg.com/vi/VAW8DxKr8rg/maxres2.jpg',
+      thumbnailFallbackUrl: 'https://i.ytimg.com/vi/VAW8DxKr8rg/hq2.jpg',
+    },
+  },
   huzurlukoy: {
     id: 'huzurlukoy',
     name: 'Huzurlu Köy',

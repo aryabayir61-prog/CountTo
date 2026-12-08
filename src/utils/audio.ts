@@ -564,6 +564,11 @@ export function playThemeSound(theme: ThemeId, volume = 0.28) {
         playCosmicSwell(ctx, now, mcNotes, 2200, 2.2, volume, 1.5);
         break;
       }
+      case 'minecraftkarlisehir': {
+        const mcSnowNotes = [146.83, 220.00, 261.63, 329.63, 440.00, 587.33];
+        playCosmicSwell(ctx, now, mcSnowNotes, 2350, 2.3, volume, 1.5);
+        break;
+      }
       case 'huzurlukoy': {
         const koyNotes = [146.83, 220.00, 293.66, 370.00, 440.00, 587.33];
         playCosmicSwell(ctx, now, koyNotes, 2150, 2.2, volume, 1.5);
@@ -775,6 +780,11 @@ export function playWeatherNotificationSound(themeId: ThemeId, volume = 0.24): v
         notes: [261.63, 329.63, 392.00, 523.25, 659.25], // Warm nostalgic Cmaj7
         filterCutoff: 2500,
         q: 2.1,
+      },
+      minecraftkarlisehir: {
+        notes: [220.00, 293.66, 392.00, 523.25, 659.25], // Winter snowy Am11
+        filterCutoff: 2550,
+        q: 2.2,
       },
       huzurlukoy: {
         notes: [220.00, 293.66, 370.00, 440.00, 587.33], // Cozy village Dmaj7
@@ -1027,6 +1037,7 @@ export function playWeatherExitSound(themeId: ThemeId, volume = 0.15): void {
     // Descending harmonic triad tuned to theme root
     const themeExitPitches: Record<ThemeId, [number, number, number]> = {
       minecraft: [659.25, 523.25, 392.00],
+      minecraftkarlisehir: [659.25, 587.33, 440.00],
       huzurlukoy: [587.33, 440.00, 293.66],
       peantus: [587.33, 493.88, 392.00],
       kedi: [523.25, 440.00, 349.23],
@@ -1132,6 +1143,17 @@ const THEME_MUSICAL_PROFILES: Record<ThemeId, MusicalThemeProfile> = {
       [49.0, 98.0, 146.83, 196.0, 246.94],
     ],
     filterCutoff: 1100,
+  },
+  minecraftkarlisehir: {
+    bpm: 50,
+    pulseFreq: 54,
+    chords: [
+      [55.0, 110.0, 164.81, 220.0, 329.63],
+      [65.41, 130.81, 196.0, 246.94, 329.63],
+      [73.42, 110.0, 174.61, 220.0, 293.66],
+      [49.0, 98.0, 146.83, 196.0, 261.63],
+    ],
+    filterCutoff: 1120,
   },
   huzurlukoy: {
     bpm: 50,
@@ -2097,6 +2119,214 @@ export function playArcadeMissSound(volume = 0.15): void {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.25);
+  } catch {
+    // Ignore
+  }
+}
+
+export function playArcadePadTone(padIndex: number, volume = 0.14): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    // Warm C major pentatonic scale across 9 tactile pads
+    const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
+    const freq = scale[Math.max(0, Math.min(8, padIndex))];
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.26);
+  } catch {
+    // Ignore
+  }
+}
+
+export function playArcadeSliceSound(combo = 1, volume = 0.14): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const now = ctx.currentTime;
+    // Crisp high-frequency air slash
+    const bufferSize = Math.floor(ctx.sampleRate * 0.11);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1600, now);
+    filter.frequency.exponentialRampToValueAtTime(4200, now + 0.09);
+    filter.Q.value = 1.6;
+
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(volume * 0.85, now);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(ctx.destination);
+    noise.start(now);
+
+    // Harmonic chime rising with slice combo
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+    const freq = scale[Math.min(scale.length - 1, Math.max(0, combo - 1))];
+    const osc = ctx.createOscillator();
+    const oGain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now + 0.01);
+    oGain.gain.setValueAtTime(0.0001, now + 0.01);
+    oGain.gain.linearRampToValueAtTime(volume * 0.7, now + 0.025);
+    oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+    osc.connect(oGain);
+    oGain.connect(ctx.destination);
+    osc.start(now + 0.01);
+    osc.stop(now + 0.21);
+  } catch {
+    // Ignore
+  }
+}
+
+export function playArcadeBrickSound(combo = 1, armored = false, volume = 0.12): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const now = ctx.currentTime;
+    const scale = [329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const freq = armored ? 220 : scale[(Math.max(1, combo) - 1) % scale.length];
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = armored ? 'square' : 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    if (!armored) {
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + 0.08);
+    }
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(armored ? volume * 0.55 : volume, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + (armored ? 0.09 : 0.16));
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  } catch {
+    // Ignore
+  }
+}
+
+export function playArcadeGrazeSound(volume = 0.09): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, now);
+    osc.frequency.exponentialRampToValueAtTime(1620, now + 0.065);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  } catch {
+    // Ignore
+  }
+}
+
+export function playArcadePowerupSound(volume = 0.14): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, idx) => {
+      const t = now + idx * 0.042;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(volume, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export function playArcadeExplosionSound(volume = 0.18): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const oGain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.34);
+
+    oGain.gain.setValueAtTime(volume, now);
+    oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+    osc.connect(oGain);
+    oGain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.38);
+
+    const bufferSize = Math.floor(ctx.sampleRate * 0.26);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(750, now);
+    filter.frequency.exponentialRampToValueAtTime(140, now + 0.25);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(volume * 0.8, now);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(ctx.destination);
+    noise.start(now);
   } catch {
     // Ignore
   }

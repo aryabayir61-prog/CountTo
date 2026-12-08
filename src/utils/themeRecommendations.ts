@@ -41,6 +41,7 @@ export const THEME_CLUSTERS: Record<ThemeId, ThemeCluster> = {
   matcha: 'zen',
   eucalyptus: 'zen',
   minecraft: 'zen',
+  minecraftkarlisehir: 'zen',
   huzurlukoy: 'zen',
   peantus: 'warm',
   kedi: 'warm',

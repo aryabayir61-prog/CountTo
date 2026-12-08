@@ -13,6 +13,9 @@ import {
   Terminal,
   Bomb,
   Star,
+  EyeOff,
+  Target,
+  Grid3X3,
 } from 'lucide-react';
 import { ThemeConfig } from '../types/countdown';
 import {
@@ -23,6 +26,9 @@ import {
   playPaperTearSound,
 } from '../utils/audio';
 import { fireCelebrationConfetti } from '../utils/confetti';
+import { BlindClockGame } from './arcade/BlindClockGame';
+import { OrbitalPulseGame } from './arcade/OrbitalPulseGame';
+import { ChronoSequenceGame } from './arcade/ChronoSequenceGame';
 
 interface ArcadeEasterEggModalProps {
   isOpen: boolean;
@@ -30,7 +36,7 @@ interface ArcadeEasterEggModalProps {
   theme: ThemeConfig;
 }
 
-type ArcadeTab = 'precision' | 'notehunt' | 'commands';
+type ArcadeTab = 'precision' | 'notehunt' | 'blindclock' | 'pulse' | 'memory' | 'commands';
 type GameState = 'TITLE_MENU' | 'PLAYING' | 'GAME_OVER';
 
 const ARCADE_STORAGE_KEY = 'countto_arcade_scores';
@@ -39,6 +45,9 @@ interface ArcadeHighScores {
   precisionBest: number;
   precisionBestDiffMs: number | null;
   noteHuntBest: number;
+  blindClockBest: number;
+  pulseBest: number;
+  memoryBest: number;
 }
 
 function loadHighScores(): ArcadeHighScores {
@@ -51,12 +60,22 @@ function loadHighScores(): ArcadeHighScores {
         precisionBestDiffMs:
           typeof parsed?.precisionBestDiffMs === 'number' ? parsed.precisionBestDiffMs : null,
         noteHuntBest: Number(parsed?.noteHuntBest) || 0,
+        blindClockBest: Number(parsed?.blindClockBest) || 0,
+        pulseBest: Number(parsed?.pulseBest) || 0,
+        memoryBest: Number(parsed?.memoryBest) || 0,
       };
     }
   } catch {
     // Ignore storage issues
   }
-  return { precisionBest: 0, precisionBestDiffMs: null, noteHuntBest: 0 };
+  return {
+    precisionBest: 0,
+    precisionBestDiffMs: null,
+    noteHuntBest: 0,
+    blindClockBest: 0,
+    pulseBest: 0,
+    memoryBest: 0,
+  };
 }
 
 function saveHighScores(scores: ArcadeHighScores) {
@@ -551,7 +570,7 @@ export const ArcadeEasterEggModal: React.FC<ArcadeEasterEggModalProps> = ({
             exit={{ scale: 0.9, opacity: 0, y: 12, filter: 'blur(6px)' }}
             transition={{ type: 'spring', stiffness: 320, damping: 24 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl rounded-2xl bg-neutral-950/95 border border-white/15 shadow-2xl overflow-hidden flex flex-col"
+            className="w-full max-w-3xl rounded-2xl bg-neutral-950/95 border border-white/15 shadow-2xl overflow-hidden flex flex-col"
             style={{
               boxShadow: `0 24px 80px -16px ${theme.glow}`,
             }}
@@ -566,7 +585,7 @@ export const ArcadeEasterEggModal: React.FC<ArcadeEasterEggModalProps> = ({
                   </h2>
                 </div>
                 <p className="text-xs text-neutral-400 mt-0.5 truncate">
-                  Gizli 10 tıklama kasası · Refleks oyunları ve yapışkan not komutları
+                  Gizli 10 tıklama kasası · 5 mini oyun ve yapışkan not komutları
                 </p>
               </div>
 
@@ -582,66 +601,40 @@ export const ArcadeEasterEggModal: React.FC<ArcadeEasterEggModalProps> = ({
 
             {/* Interactive Segmented Tab Bar */}
             <div className="px-5 pt-3 pb-2 border-b border-white/5 flex items-center gap-1.5 overflow-x-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  stopAllLoops();
-                  setPrecRoundRunning(false);
-                  setPrecState('TITLE_MENU');
-                  setHuntState('TITLE_MENU');
-                  setActiveTab('precision');
-                  playHoverClickSound(0.06);
-                }}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  activeTab === 'precision'
-                    ? 'text-neutral-950 font-bold'
-                    : 'text-neutral-400 hover:text-white hover:bg-white/5'
-                }`}
-                style={activeTab === 'precision' ? { backgroundColor: theme.primary } : undefined}
-              >
-                <Timer className="w-3.5 h-3.5" />
-                <span>Milisaniye Avcısı</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  stopAllLoops();
-                  setPrecRoundRunning(false);
-                  setPrecState('TITLE_MENU');
-                  setHuntState('TITLE_MENU');
-                  setActiveTab('notehunt');
-                  playHoverClickSound(0.06);
-                }}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  activeTab === 'notehunt'
-                    ? 'text-neutral-950 font-bold'
-                    : 'text-neutral-400 hover:text-white hover:bg-white/5'
-                }`}
-                style={activeTab === 'notehunt' ? { backgroundColor: theme.primary } : undefined}
-              >
-                <FileText className="w-3.5 h-3.5" />
-                <span>Uçan Not Yırtma</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  stopAllLoops();
-                  setPrecRoundRunning(false);
-                  setActiveTab('commands');
-                  playHoverClickSound(0.06);
-                }}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  activeTab === 'commands'
-                    ? 'text-neutral-950 font-bold'
-                    : 'text-neutral-400 hover:text-white hover:bg-white/5'
-                }`}
-                style={activeTab === 'commands' ? { backgroundColor: theme.primary } : undefined}
-              >
-                <Terminal className="w-3.5 h-3.5" />
-                <span>Gizli Komutlar</span>
-              </button>
+              {[
+                { id: 'precision' as const, label: 'Milisaniye Avcısı', icon: Timer },
+                { id: 'notehunt' as const, label: 'Not Avı', icon: FileText },
+                { id: 'blindclock' as const, label: 'Kör Sayaç', icon: EyeOff },
+                { id: 'pulse' as const, label: 'Ritim Nabzı', icon: Target },
+                { id: 'memory' as const, label: 'Zaman Matrisi', icon: Grid3X3 },
+                { id: 'commands' as const, label: 'Gizli Komutlar', icon: Terminal },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const isTabActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      stopAllLoops();
+                      setPrecRoundRunning(false);
+                      setPrecState('TITLE_MENU');
+                      setHuntState('TITLE_MENU');
+                      setActiveTab(tab.id);
+                      playHoverClickSound(0.06);
+                    }}
+                    className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      isTabActive
+                        ? 'text-neutral-950 font-bold'
+                        : 'text-neutral-400 hover:text-white hover:bg-white/5'
+                    }`}
+                    style={isTabActive ? { backgroundColor: theme.primary } : undefined}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Body */}
@@ -974,7 +967,58 @@ export const ArcadeEasterEggModal: React.FC<ArcadeEasterEggModalProps> = ({
                 </div>
               )}
 
-              {/* ==================== TAB 3: GİZLİ KOMUT REHBERİ ==================== */}
+              {/* ==================== TAB 3: KÖR SAYAÇ ==================== */}
+              {activeTab === 'blindclock' && (
+                <BlindClockGame
+                  theme={theme}
+                  isActive={isOpen && activeTab === 'blindclock'}
+                  bestScore={scores.blindClockBest}
+                  onReportBestScore={(next) => {
+                    setScores((prev) => {
+                      if (next <= prev.blindClockBest) return prev;
+                      const updated = { ...prev, blindClockBest: next };
+                      saveHighScores(updated);
+                      return updated;
+                    });
+                  }}
+                />
+              )}
+
+              {/* ==================== TAB 4: RİTİM NABZI ==================== */}
+              {activeTab === 'pulse' && (
+                <OrbitalPulseGame
+                  theme={theme}
+                  isActive={isOpen && activeTab === 'pulse'}
+                  bestScore={scores.pulseBest}
+                  onReportBestScore={(next) => {
+                    setScores((prev) => {
+                      if (next <= prev.pulseBest) return prev;
+                      const updated = { ...prev, pulseBest: next };
+                      saveHighScores(updated);
+                      return updated;
+                    });
+                  }}
+                />
+              )}
+
+              {/* ==================== TAB 5: ZAMAN MATRİSİ ==================== */}
+              {activeTab === 'memory' && (
+                <ChronoSequenceGame
+                  theme={theme}
+                  isActive={isOpen && activeTab === 'memory'}
+                  bestScore={scores.memoryBest}
+                  onReportBestScore={(next) => {
+                    setScores((prev) => {
+                      if (next <= prev.memoryBest) return prev;
+                      const updated = { ...prev, memoryBest: next };
+                      saveHighScores(updated);
+                      return updated;
+                    });
+                  }}
+                />
+              )}
+
+              {/* ==================== TAB 6: GİZLİ KOMUT REHBERİ ==================== */}
               {activeTab === 'commands' && (
                 <div className="flex flex-col gap-3">
                   <p className="text-xs text-neutral-400 leading-relaxed">
