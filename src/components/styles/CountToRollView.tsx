@@ -61,7 +61,7 @@ const UnifiedUnit: React.FC<UnifiedUnitProps> = ({ value, label, theme }) => {
     <div className="flex flex-col items-center">
       {/* Seamless Digits Block (no lines, no dividers, tightly unified) */}
       <div 
-        className="px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-2xl border border-white/10 flex items-center justify-center backdrop-blur-xl shadow-xl transition-all duration-300"
+        className="relative px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-2xl border border-white/10 backdrop-blur-xl flex items-center justify-center shadow-xl transition-all duration-300 overflow-hidden"
         style={{
           backgroundColor: theme.cardBg,
           borderColor: theme.cardBorder,
@@ -69,7 +69,7 @@ const UnifiedUnit: React.FC<UnifiedUnitProps> = ({ value, label, theme }) => {
         }}
       >
         {/* Digits placed seamlessly together with zero lines */}
-        <div className="flex items-center">
+        <div className="flex items-center relative z-10">
           {digits.map((d, index) => (
             <SingleDigitSlot key={index} digit={d} theme={theme} />
           ))}
@@ -106,13 +106,13 @@ export const CountToRollView: React.FC<CountToRollViewProps> = ({
 
   return (
     <div 
-      className={`p-2.5 sm:p-4 rounded-3xl border border-white/5 backdrop-blur-2xl flex select-none shadow-2xl transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+      className={`relative p-2.5 sm:p-4 rounded-3xl border border-white/10 backdrop-blur-2xl flex select-none shadow-2xl transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         isVertical
           ? 'flex-col items-center gap-2.5 sm:gap-3.5'
           : 'flex-row items-center justify-center gap-1.5 sm:gap-3 md:gap-4 flex-wrap'
       }`}
       style={{
-        backgroundColor: 'rgba(10, 12, 18, 0.45)',
+        backgroundColor: 'rgba(10, 12, 18, 0.42)',
         boxShadow: `0 20px 50px -15px ${theme.glow}`,
       }}
     >

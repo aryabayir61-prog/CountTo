@@ -249,3 +249,78 @@ export async function fetchRealWeather(forceRefresh = false): Promise<RealWeathe
     return null;
   }
 }
+
+export interface RealWeatherHourlyPoint {
+  hourLabel: string;
+  temperature: number;
+  iconType: RealWeatherNotification['iconType'];
+  precipProb: number;
+  windKmh: number;
+  cloudCover: number;
+}
+
+export interface RealWeatherBundle {
+  notification: RealWeatherNotification;
+  humidity: number;
+  windKmh: number;
+  cloudCover: number;
+  hourly: RealWeatherHourlyPoint[];
+}
+
+function mapWeatherCodeToIcon(
+  code: number,
+  isDay: boolean
+): RealWeatherNotification['iconType'] {
+  if (code === 95 || code === 96 || code === 99) return 'thunder';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+  if (code === 65 || code === 82) return 'heavyRain';
+  if ((code >= 51 && code <= 65) || (code >= 80 && code <= 82)) return 'rain';
+  if (code === 45 || code === 48) return 'fog';
+  if (code === 2 || code === 3) return 'cloud';
+  return isDay ? 'sun' : 'moon';
+}
+
+export async function fetchRealWeatherBundle(): Promise<RealWeatherBundle | null> {
+  const notification = await fetchRealWeather(false);
+  if (!notification) return null;
+
+  const coords = await getRealUserCoordinates();
+  if (!coords) return null;
+
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${coords.latitude}&longitude=${coords.longitude}&current=temperature_2m,relative_humidity_2m,is_day,weather_code,cloud_cover,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code,cloud_cover,wind_speed_10m&forecast_days=1&timezone=auto`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const cur = data.current;
+    const hourly = data.hourly;
+    if (!cur || !hourly) return null;
+
+    const currentHour = new Date().getHours();
+    const offsets = [0, 2, 4, 6];
+    const points: RealWeatherHourlyPoint[] = offsets.map((offset) => {
+      const idx = Math.min(23, currentHour + offset);
+      const code = hourly.weather_code?.[idx] ?? cur.weather_code ?? 0;
+      const hourIsDay = idx >= 6 && idx <= 19;
+      return {
+        hourLabel: `${String(idx).padStart(2, '0')}:00`,
+        temperature: Math.round(hourly.temperature_2m?.[idx] ?? notification.temperature),
+        iconType: mapWeatherCodeToIcon(code, hourIsDay),
+        precipProb: Math.round(hourly.precipitation_probability?.[idx] ?? 0),
+        windKmh: Math.round(hourly.wind_speed_10m?.[idx] ?? cur.wind_speed_10m ?? 0),
+        cloudCover: Math.round(hourly.cloud_cover?.[idx] ?? cur.cloud_cover ?? 0),
+      };
+    });
+
+    return {
+      notification,
+      humidity: Math.round(cur.relative_humidity_2m ?? 0),
+      windKmh: Math.round(cur.wind_speed_10m ?? 0),
+      cloudCover: Math.round(cur.cloud_cover ?? 0),
+      hourly: points,
+    };
+  } catch {
+    return null;
+  }
+}
+

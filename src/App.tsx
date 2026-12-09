@@ -38,6 +38,11 @@ import { BackgroundWarmupEngine } from './components/BackgroundWarmupEngine';
 import { getRealUserCoordinates, fetchRealWeather, RealWeatherNotification } from './utils/weatherService';
 import { musicAudioEngine } from './utils/musicAudioEngine';
 import { musicPipService } from './utils/musicPipService';
+import {
+  useMultitaskingSwipe,
+  MULTITASKING_VIEW_ORDER,
+  MultitaskingView,
+} from './hooks/useMultitaskingSwipe';
 
 const STORAGE_KEY = 'contto_saved_events_v1';
 const SOUND_KEY = 'contto_sound_enabled';
@@ -157,7 +162,8 @@ export default function App() {
     return clockPreset ? clockPreset.id : (events[0]?.id || 'preset-current-time');
   });
 
-  const [activeView, setActiveView] = useState<'display' | 'list' | 'themes'>('display');
+  const [activeView, setActiveView] = useState<MultitaskingView>('display');
+  const [navDirection, setNavDirection] = useState<1 | -1>(1);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem(SOUND_KEY) === 'true';
@@ -183,6 +189,34 @@ export default function App() {
   const [logoBurstOrigin, setLogoBurstOrigin] = useState<{ x: number; y: number } | null>(null);
   const [isArcadeOpen, setIsArcadeOpen] = useState<boolean>(false);
   const arcadeBurstTimerRef = useRef<number | null>(null);
+
+  const navigateToView = useCallback(
+    (nextView: MultitaskingView, explicitDir?: 1 | -1) => {
+      setActiveView((prevView) => {
+        if (prevView === nextView) return prevView;
+        const prevIdx = MULTITASKING_VIEW_ORDER.indexOf(prevView);
+        const nextIdx = MULTITASKING_VIEW_ORDER.indexOf(nextView);
+        setNavDirection(explicitDir ?? (nextIdx >= prevIdx ? 1 : -1));
+        return nextView;
+      });
+    },
+    []
+  );
+
+  const { dragOffsetX } = useMultitaskingSwipe({
+    activeView,
+    disabled:
+      isFullscreen ||
+      isModalOpen ||
+      Boolean(sharingEvent) ||
+      isShortcutsOpen ||
+      isArcadeOpen ||
+      isIntroducingOpen,
+    onNavigateView: (nextView, direction) => {
+      navigateToView(nextView, direction);
+      playHoverClickSound(0.045);
+    },
+  });
 
   type IntroStage = 'navbar' | 'clock' | 'controls' | 'ready';
   const [introStage, setIntroStage] = useState<IntroStage>(() => {
@@ -248,7 +282,7 @@ export default function App() {
       if (!detail) return;
 
       if (detail.action === 'activate') {
-        setActiveView('display');
+        navigateToView('display');
         const hasClockPreset = events.some((ev) => ev.id === 'preset-current-time');
         if (hasClockPreset) {
           setActiveEventId('preset-current-time');
@@ -559,7 +593,7 @@ export default function App() {
       };
       setEvents((prev) => [newEvent, ...prev]);
       setActiveEventId(newEvent.id);
-      setActiveView('display');
+      navigateToView('display');
     }
     setEditingEvent(null);
   };
@@ -631,7 +665,7 @@ export default function App() {
           return;
         }
         if (activeView !== 'display') {
-          setActiveView('display');
+          navigateToView('display');
           return;
         }
         if (document.fullscreenElement) {
@@ -656,7 +690,7 @@ export default function App() {
       // 3. Themes page shortcut ('t')
       if (key === 't') {
         e.preventDefault();
-        setActiveView((v) => (v === 'themes' ? 'display' : 'themes'));
+        navigateToView(activeView === 'themes' ? 'display' : 'themes');
         return;
       }
 
@@ -700,7 +734,7 @@ export default function App() {
       // 8. Events list shortcut ('l')
       if (key === 'l') {
         e.preventDefault();
-        setActiveView((v) => (v === 'list' ? 'display' : 'list'));
+        navigateToView(activeView === 'list' ? 'display' : 'list');
         return;
       }
 
@@ -740,6 +774,7 @@ export default function App() {
     activeView,
     activeEvent,
     handleToggleVertical,
+    navigateToView,
   ]);
 
   const handleDismissWeather = () => {
@@ -757,7 +792,7 @@ export default function App() {
         <TopNav
           currentTheme={activeEvent.theme}
           activeView={activeView}
-          onNavigate={(view) => setActiveView(view)}
+          onNavigate={(view) => navigateToView(view)}
           onOpenCreateModal={() => {
             setEditingEvent(null);
             setIsModalOpen(true);
@@ -767,24 +802,47 @@ export default function App() {
         />
       )}
 
-      {/* Main Content Area with Smooth Horizontal Slide Transition */}
-      <main className={`flex-1 flex flex-col relative z-10 w-full ${
+      {/* Main Content Area with Smooth Direction-Aware Horizontal Multitasking Transition */}
+      <main
+        style={{
+          transform: dragOffsetX !== 0 ? `translate3d(${dragOffsetX}px, 0, 0)` : undefined,
+          transition: dragOffsetX === 0 ? 'transform 260ms cubic-bezier(0.16, 1, 0.3, 1)' : 'none',
+        }}
+        className={`flex-1 flex flex-col relative z-10 w-full ${
         isFullscreen 
           ? 'h-full max-w-none px-2 sm:px-4 py-0 justify-center overflow-hidden' 
           : isVertical 
             ? 'max-w-none px-2 sm:px-6 justify-center' 
             : activeView === 'display'
-              ? 'max-w-7xl px-4 mx-auto items-center justify-center overflow-hidden'
+              ? 'max-w-7xl px-4 mx-auto items-center justify-center overflow-x-clip'
               : 'max-w-7xl px-4 mx-auto items-center justify-start min-h-0'
       }`}>
         {introStage !== 'navbar' && (
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" custom={navDirection}>
           {activeView === 'display' && (
             <motion.div
               key="display"
-              initial={introStage === 'clock' ? false : { opacity: 0, x: -32, filter: 'blur(3px)' }}
-              animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, x: 32, filter: 'blur(3px)' }}
+              custom={navDirection}
+              variants={{
+                enter: (dir: 1 | -1) => ({
+                  opacity: 0,
+                  x: dir * 52,
+                  filter: 'blur(3px)',
+                }),
+                center: {
+                  opacity: 1,
+                  x: 0,
+                  filter: 'blur(0px)',
+                },
+                exit: (dir: 1 | -1) => ({
+                  opacity: 0,
+                  x: -dir * 52,
+                  filter: 'blur(3px)',
+                }),
+              }}
+              initial={introStage === 'clock' ? false : 'enter'}
+              animate="center"
+              exit="exit"
               transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
               className={`w-full flex ${isVertical ? 'justify-start items-start' : 'justify-center items-center'}`}
             >
@@ -827,9 +885,27 @@ export default function App() {
           {activeView === 'list' && (
             <motion.div
               key="list"
-              initial={{ opacity: 0, x: 32, filter: 'blur(3px)' }}
-              animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, x: -32, filter: 'blur(3px)' }}
+              custom={navDirection}
+              variants={{
+                enter: (dir: 1 | -1) => ({
+                  opacity: 0,
+                  x: dir * 52,
+                  filter: 'blur(3px)',
+                }),
+                center: {
+                  opacity: 1,
+                  x: 0,
+                  filter: 'blur(0px)',
+                },
+                exit: (dir: 1 | -1) => ({
+                  opacity: 0,
+                  x: -dir * 52,
+                  filter: 'blur(3px)',
+                }),
+              }}
+              initial="enter"
+              animate="center"
+              exit="exit"
               transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
               className="w-full flex justify-center"
             >
@@ -839,7 +915,7 @@ export default function App() {
                 theme={currentTheme}
                 onSelectEvent={(id) => {
                   setActiveEventId(id);
-                  setActiveView('display');
+                  navigateToView('display');
                 }}
                 onEditEvent={(event) => {
                   setEditingEvent(event);
@@ -858,16 +934,34 @@ export default function App() {
           {activeView === 'themes' && (
             <motion.div
               key="themes"
-              initial={{ opacity: 0, x: 32, filter: 'blur(3px)' }}
-              animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, x: -32, filter: 'blur(3px)' }}
+              custom={navDirection}
+              variants={{
+                enter: (dir: 1 | -1) => ({
+                  opacity: 0,
+                  x: dir * 52,
+                  filter: 'blur(3px)',
+                }),
+                center: {
+                  opacity: 1,
+                  x: 0,
+                  filter: 'blur(0px)',
+                },
+                exit: (dir: 1 | -1) => ({
+                  opacity: 0,
+                  x: -dir * 52,
+                  filter: 'blur(3px)',
+                }),
+              }}
+              initial="enter"
+              animate="center"
+              exit="exit"
               transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
               className="w-full flex justify-center"
             >
               <ThemesView
                 currentTheme={activeEvent.theme}
                 onSelectTheme={handleSelectTheme}
-                onBackToDisplay={() => setActiveView('display')}
+                onBackToDisplay={() => navigateToView('display')}
                 ambientEnabled={ambientEnabled}
                 onToggleAmbient={() => setAmbientEnabled((prev) => !prev)}
               />
@@ -1027,7 +1121,7 @@ export default function App() {
                 )
               );
               setActiveEventId(targetId);
-              setActiveView('display');
+              navigateToView('display');
             }}
             onOpenCreateModal={() => {
               setEditingEvent(null);

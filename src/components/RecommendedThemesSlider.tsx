@@ -69,7 +69,10 @@ export const RecommendedThemesSlider: React.FC<RecommendedThemesSliderProps> = (
       </div>
 
       {/* 3D Stepped Carousel Stage */}
-      <div className="relative h-72 sm:h-76 w-full overflow-hidden flex items-center justify-center py-1">
+      <div
+        data-no-view-swipe="true"
+        className="relative h-72 sm:h-76 w-full overflow-hidden flex items-center justify-center py-1"
+      >
         <div className="relative w-full max-w-5xl h-full flex items-center justify-center">
           {recommendedThemeIds.map((tid, idx) => {
             const offset = getOffset(idx);
@@ -125,7 +128,7 @@ export const RecommendedThemesSlider: React.FC<RecommendedThemesSliderProps> = (
                     handleApplyTheme(tid);
                   }
                 }}
-                className={`group absolute w-[295px] sm:w-[390px] rounded-3xl border p-5 sm:p-6 transition-all duration-700 ease-[cubic-bezier(0.25,1,0.5,1)] cursor-pointer select-none overflow-hidden bg-[#141418] ${
+                className={`group absolute w-[295px] sm:w-[390px] rounded-3xl border p-5 sm:p-6 transition-all duration-700 ease-[cubic-bezier(0.25,1,0.5,1)] cursor-pointer select-none overflow-hidden bg-black/40 backdrop-blur-xl ${
                   isCenter
                     ? isThisSelected
                       ? 'border-white/50 ring-2 ring-white/20'
@@ -136,6 +139,7 @@ export const RecommendedThemesSlider: React.FC<RecommendedThemesSliderProps> = (
                   transform: `translateX(${translateX}px) scale(${scale})`,
                   zIndex,
                   filter,
+                  boxShadow: isCenter ? `0 18px 42px -12px ${themeConfig.glow}` : undefined,
                 }}
               >
                 {/* Preview Sphere or Video Cover Thumbnail */}

@@ -49,6 +49,15 @@
   background: rgba(148, 163, 184, 0.4);
 }
 
+@keyframes flipTopHalf {
+  0% {
+    transform: rotateX(0deg);
+  }
+  100% {
+    transform: rotateX(-180deg);
+  }
+}
+
 /* Micro-animations for Sticky Note Stickers */
 @keyframes sticker-twinkle {
   0%, 100% {

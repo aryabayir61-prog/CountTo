@@ -81,7 +81,7 @@ export const TopNav: React.FC<TopNavProps> = ({
       initial={playIntro ? { opacity: 0, y: -24 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-      className="w-full border-b border-white/10 backdrop-blur-2xl bg-neutral-950/80 sticky top-0 z-40 transition-colors"
+      className="w-full border-b border-white/10 bg-neutral-950/80 backdrop-blur-2xl sticky top-0 z-40 transition-colors"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between relative">
         {/* Zone 1: Wordmark Logo */}
@@ -132,13 +132,13 @@ export const TopNav: React.FC<TopNavProps> = ({
           </button>
         </motion.div>
 
-        {/* Zone 2: Modern Segmented Pill Switcher - Absolutely Centered so it NEVER shifts */}
+        {/* Zone 2: Clean Frosted Segmented Pill Switcher - Absolutely Centered so it NEVER shifts */}
         <nav className="absolute left-1/2 -translate-x-1/2 flex items-center pointer-events-auto z-20">
           <motion.div
             initial={playIntro ? { opacity: 0, y: -10, scale: 0.94 } : false}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.34, delay: playIntro ? 0.2 : 0, ease: [0.16, 1, 0.3, 1] }}
-            className="p-1 rounded-full bg-neutral-900/90 border border-white/10 backdrop-blur-xl flex items-center shadow-inner relative"
+            className="p-1 rounded-full bg-black/40 border border-white/10 backdrop-blur-xl shadow-inner flex items-center relative"
           >
             {navItems.map((item, idx) => {
               const isActive = activeView === item.id;
@@ -153,23 +153,22 @@ export const TopNav: React.FC<TopNavProps> = ({
                     ease: [0.16, 1, 0.3, 1],
                   }}
                   onClick={() => onNavigate(item.id)}
-                  className="relative px-3.5 sm:px-5 py-1.5 rounded-full text-xs font-semibold select-none whitespace-nowrap transition-colors focus-visible:outline-none cursor-pointer"
+                  className="relative z-10 px-3.5 sm:px-5 py-1.5 rounded-full text-xs font-semibold select-none whitespace-nowrap transition-colors focus-visible:outline-none cursor-pointer"
                 >
                   {isActive && (
                     <motion.div
                       layoutId="activeTopNavPill"
                       transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                      className="absolute inset-0 rounded-full border shadow-sm"
+                      className="absolute inset-0 rounded-full shadow-md"
                       style={{
                         backgroundColor: theme.primary,
-                        borderColor: `${theme.primary}dd`,
                         boxShadow: `0 4px 15px -3px ${theme.glow}`,
                       }}
                     />
                   )}
                   <span
                     className={`relative z-10 transition-colors duration-200 ${
-                      isActive ? 'text-neutral-950 font-bold' : 'text-neutral-400 hover:text-white'
+                      isActive ? 'text-neutral-950 font-bold' : 'text-neutral-300 hover:text-white'
                     }`}
                   >
                     {item.label}
@@ -189,9 +188,10 @@ export const TopNav: React.FC<TopNavProps> = ({
         >
           <button
             onClick={onOpenCreateModal}
-            className="px-4 py-1.5 text-xs font-bold text-neutral-950 rounded-full transition-all duration-200 flex items-center gap-1.5 shadow-md hover:brightness-110 active:scale-95 whitespace-nowrap border border-white/20 cursor-pointer"
+            className="px-4 py-1.5 text-xs font-bold text-neutral-950 rounded-full transition-all duration-200 flex items-center gap-1.5 shadow-md hover:brightness-110 active:scale-95 whitespace-nowrap cursor-pointer"
             style={{
               backgroundColor: theme.primary,
+              boxShadow: `0 4px 16px -4px ${theme.glow}`,
             }}
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />

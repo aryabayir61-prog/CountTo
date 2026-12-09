@@ -21,7 +21,7 @@ const KineticDigitBox: React.FC<KineticDigitBoxProps> = ({ value, label, theme }
     <motion.div layout transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }} className="flex flex-col items-center">
       {/* Sleek Frosted Glass Container */}
       <div 
-        className="relative w-20 h-24 sm:w-28 sm:h-32 md:w-36 md:h-40 rounded-2xl overflow-hidden flex items-center justify-center backdrop-blur-xl border border-white/10 shadow-xl"
+        className="relative w-20 h-24 sm:w-28 sm:h-32 md:w-36 md:h-40 rounded-2xl overflow-hidden flex items-center justify-center border border-white/10 backdrop-blur-xl shadow-xl"
         style={{
           backgroundColor: theme.cardBg,
           borderColor: theme.cardBorder,
@@ -29,11 +29,11 @@ const KineticDigitBox: React.FC<KineticDigitBoxProps> = ({ value, label, theme }
         }}
       >
         {/* Soft top gradient highlight */}
-        <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-white/[0.08] to-transparent pointer-events-none" />
+        <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-white/[0.11] to-transparent pointer-events-none" />
 
         {/* Animated Rolling Number */}
         <div className="relative h-12 sm:h-16 md:h-20 flex items-center justify-center overflow-hidden w-full">
-          <AnimatePresence mode="popLayout">
+          <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
               key={value}
               initial={{ y: 28, opacity: 0, scale: 0.92, filter: 'blur(4px)' }}
@@ -53,7 +53,7 @@ const KineticDigitBox: React.FC<KineticDigitBoxProps> = ({ value, label, theme }
         {/* Bottom subtle rim */}
         <div 
           className="absolute inset-x-0 bottom-0 h-1"
-          style={{ backgroundColor: theme.primary, opacity: 0.6 }}
+          style={{ backgroundColor: theme.primary, opacity: 0.7 }}
         />
       </div>
 
@@ -85,13 +85,15 @@ export const KineticRollView: React.FC<KineticRollViewProps> = ({
     ...(showMilliseconds ? [{ key: 'ms', value: pad(time.milliseconds), label: 'SALİSE' }] : []),
   ];
 
+  const layoutClasses = `flex items-center justify-center transition-all duration-500 ${
+    isVertical ? 'flex-col gap-3.5 sm:gap-5' : 'flex-row gap-2.5 sm:gap-4 md:gap-6 flex-wrap'
+  }`;
+
   return (
     <motion.div 
       layout
       transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-      className={`flex items-center justify-center transition-all duration-500 ${
-        isVertical ? 'flex-col gap-3.5 sm:gap-5' : 'flex-row gap-2.5 sm:gap-4 md:gap-6 flex-wrap'
-      }`}
+      className={layoutClasses}
     >
       {units.map((unit, idx) => (
         <React.Fragment key={unit.key}>

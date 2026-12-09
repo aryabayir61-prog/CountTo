@@ -50,17 +50,19 @@ const SingleDigitCard: React.FC<SingleDigitCardProps> = ({ value, label, theme }
         <div 
           className="absolute -inset-[1px] rounded-2xl pointer-events-none transition-opacity duration-300"
           style={{
-            background: `linear-gradient(135deg, ${theme.cardBorder}, rgba(255,255,255,0.04))`,
+            background: `linear-gradient(135deg, ${theme.cardBorder}, rgba(255,255,255,0.06))`,
           }}
         />
 
         {/* Card Background Container */}
         <div 
-          className="relative w-full h-full rounded-2xl overflow-hidden flex flex-col backdrop-blur-xl border border-white/10"
-          style={{ backgroundColor: theme.cardBg }}
+          className="relative w-full h-full rounded-2xl overflow-hidden backdrop-blur-xl flex flex-col border border-white/10"
+          style={{
+            backgroundColor: theme.cardBg,
+          }}
         >
           {/* Top Half (Stationary) */}
-          <div className="relative w-full h-1/2 overflow-hidden bg-white/[0.03] border-b border-black/40 flex items-end justify-center">
+          <div className="relative w-full h-1/2 overflow-hidden bg-white/[0.04] border-b border-black/40 flex items-end justify-center">
             <span 
               className={`font-mono-numbers text-4xl sm:text-5xl md:text-7xl font-bold tracking-tight translate-y-1/2 leading-none ${theme.numberColor}`}
             >
@@ -113,17 +115,6 @@ const SingleDigitCard: React.FC<SingleDigitCardProps> = ({ value, label, theme }
           {label}
         </span>
       </div>
-
-      <style>{`
-        @keyframes flipTopHalf {
-          0% {
-            transform: rotateX(0deg);
-          }
-          100% {
-            transform: rotateX(-180deg);
-          }
-        }
-      `}</style>
     </div>
   );
 };
@@ -146,13 +137,15 @@ export const FlipCardView: React.FC<FlipCardViewProps> = ({
     ...(showMilliseconds ? [{ key: 'ms', value: pad(time.milliseconds), label: 'SALİSE' }] : []),
   ];
 
+  const layoutClasses = `flex items-center justify-center transition-all duration-500 ${
+    isVertical ? 'flex-col gap-3.5 sm:gap-5' : 'flex-row gap-2.5 sm:gap-4 md:gap-6 flex-wrap'
+  }`;
+
   return (
     <motion.div 
       layout
       transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-      className={`flex items-center justify-center transition-all duration-500 ${
-        isVertical ? 'flex-col gap-3.5 sm:gap-5' : 'flex-row gap-2.5 sm:gap-4 md:gap-6 flex-wrap'
-      }`}
+      className={layoutClasses}
     >
       {units.map((unit, idx) => (
         <React.Fragment key={unit.key}>

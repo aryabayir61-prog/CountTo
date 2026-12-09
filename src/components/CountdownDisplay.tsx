@@ -601,7 +601,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
             scale: 1,
           }}
           transition={{ duration: 0.52, delay: playClockIntro ? 0.14 : 0, ease: [0.16, 1, 0.3, 1] }}
-          className="relative w-full flex items-center justify-center my-2 sm:my-6"
+          className="relative w-full flex flex-col items-center justify-center my-2 sm:my-6"
         >
           {/* Clock & Digits Stage (Visibly swells & expands outward into the rectangle when Kronometre finishes) */}
           {(!isAlarmOverlayPhase || kronoPhase === 'expanding') && (
@@ -627,15 +627,6 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                   : 'relative'
               } w-full flex items-center justify-center`}
             >
-              {event.style === 'countTo' && (
-                <CountToRollView
-                  time={effectiveDisplayTime}
-                  theme={theme}
-                  showMilliseconds={event.showMilliseconds}
-                  hideDays={isFinished || isKronometreActive}
-                  isVertical={isVertical}
-                />
-              )}
               {event.style === 'flip' && (
                 <FlipCardView
                   time={effectiveDisplayTime}
@@ -665,6 +656,15 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
               )}
               {event.style === 'monolith' && (
                 <MonolithView
+                  time={effectiveDisplayTime}
+                  theme={theme}
+                  showMilliseconds={event.showMilliseconds}
+                  hideDays={isFinished || isKronometreActive}
+                  isVertical={isVertical}
+                />
+              )}
+              {event.style === 'countTo' && (
+                <CountToRollView
                   time={effectiveDisplayTime}
                   theme={theme}
                   showMilliseconds={event.showMilliseconds}
@@ -895,7 +895,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
         <div aria-hidden="true" className="mt-8 sm:mt-10 h-[92px] sm:h-[96px] w-full pointer-events-none" />
       )}
 
-      {/* Dynamic Control Area - Modern Segmented Pill Design with Smooth Hide/Show Animation */}
+      {/* Dynamic Control Area - Clean Classic Frosted Glass */}
       <AnimatePresence>
         {controlsVisible && introStage !== 'clock' && !isAlarmOverlayPhase && (
           <motion.div
@@ -912,14 +912,15 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
               e.stopPropagation();
               handleUserActivity();
             }}
-            className="mt-8 sm:mt-10 flex flex-col items-center gap-3 w-full"
+            className="mt-4 sm:mt-6 flex flex-col items-center gap-3 w-full"
           >
-            {/* 1. Animation Style Segmented Pill Selector (CountTo first, then 3D Flip -> others slide out sideways) */}
+            {/* 1. Animation Style Segmented Pill Switcher */}
             <motion.div
+              data-no-view-swipe="true"
               initial={playControlsCascade ? { opacity: 0, y: 16, scale: 0.97 } : false}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-              className="p-1 rounded-full bg-neutral-900/90 border border-white/10 backdrop-blur-2xl flex items-center shadow-2xl overflow-x-auto max-w-full relative"
+              className="p-1 rounded-full bg-black/40 border border-white/10 backdrop-blur-xl shadow-lg flex items-center overflow-x-auto max-w-full relative"
             >
               {styles.map((s, idx) => {
                 const isActive = event.style === s.id;
@@ -945,7 +946,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                         : undefined
                     }
                     onClick={() => onChangeStyle(s.id)}
-                    className="relative px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-semibold select-none whitespace-nowrap transition-colors focus-visible:outline-none cursor-pointer"
+                    className="relative z-10 px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-semibold select-none whitespace-nowrap transition-colors focus-visible:outline-none cursor-pointer"
                   >
                     {isActive && (
                       <motion.div
@@ -953,7 +954,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                         className="absolute inset-0 rounded-full shadow-md"
                         style={{
                           backgroundColor: theme.primary,
-                          boxShadow: `0 0 18px ${theme.primary}55`,
+                          boxShadow: `0 0 16px ${theme.primary}50`,
                         }}
                         transition={{
                           type: 'spring',
@@ -966,7 +967,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                       className={`relative z-10 transition-colors duration-200 ${
                         isActive
                           ? 'text-neutral-950 font-bold'
-                          : 'text-neutral-400 hover:text-white'
+                          : 'text-neutral-300 hover:text-white'
                       }`}
                     >
                       {s.name}
@@ -978,6 +979,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
 
             {/* 2. Action Toolbar */}
             <motion.div
+              data-no-view-swipe="true"
               initial={playControlsCascade ? { opacity: 0, y: 16, scale: 0.97 } : false}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{
@@ -985,22 +987,21 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                 delay: playControlsCascade ? 0.56 : 0,
                 ease: [0.16, 1, 0.3, 1],
               }}
-              className="p-1.5 px-3 rounded-full bg-neutral-900/90 border border-white/10 backdrop-blur-2xl flex items-center gap-1.5 sm:gap-2 shadow-2xl"
+              className="p-1.5 px-3 rounded-full bg-black/40 border border-white/10 backdrop-blur-xl shadow-lg flex items-center gap-1.5 sm:gap-2 relative"
             >
               {/* Sound Toggle */}
               <button
                 onClick={onToggleSound}
                 title={soundEnabled ? 'Sesi Kapat (Kısayol: S)' : 'Tik Tak Sesini Aç (Kısayol: S)'}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 flex items-center gap-1.5 select-none ${
+                className={`relative z-10 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 flex items-center gap-1.5 select-none cursor-pointer ${
                   soundEnabled
-                    ? 'text-neutral-950 shadow-sm border'
-                    : 'text-neutral-400 hover:text-white border border-transparent hover:bg-white/5'
+                    ? 'text-neutral-950 shadow-sm'
+                    : 'text-neutral-400 hover:text-white hover:bg-white/5'
                 }`}
                 style={
                   soundEnabled
                     ? {
                         backgroundColor: theme.primary,
-                        borderColor: `${theme.primary}dd`,
                         boxShadow: `0 4px 15px -3px ${theme.glow}`,
                       }
                     : undefined
@@ -1023,16 +1024,15 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
               <button
                 onClick={onToggleMilliseconds}
                 title={event.showMilliseconds ? 'Saliseyi Gizle (Kısayol: M)' : 'Saliseyi Göster (Kısayol: M)'}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 flex items-center gap-1.5 select-none ${
+                className={`relative z-10 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 flex items-center gap-1.5 select-none cursor-pointer ${
                   event.showMilliseconds
-                    ? 'text-neutral-950 shadow-sm border'
-                    : 'text-neutral-400 hover:text-white border border-transparent hover:bg-white/5'
+                    ? 'text-neutral-950 shadow-sm'
+                    : 'text-neutral-400 hover:text-white hover:bg-white/5'
                 }`}
                 style={
                   event.showMilliseconds
                     ? {
                         backgroundColor: theme.primary,
-                        borderColor: `${theme.primary}dd`,
                         boxShadow: `0 4px 15px -3px ${theme.glow}`,
                       }
                     : undefined
@@ -1042,13 +1042,13 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                 <span className={event.showMilliseconds ? 'font-bold' : ''}>Salise</span>
               </button>
 
-              <div className="w-px h-4 bg-white/10 mx-0.5" />
+              <div className="relative z-10 w-px h-4 bg-white/15 mx-0.5" />
 
               {/* Share Button */}
               <button
                 onClick={onShare}
                 title="Bağlantıyı Paylaş"
-                className="px-3.5 py-1.5 rounded-full text-xs font-medium text-neutral-400 hover:text-white border border-transparent hover:bg-white/5 transition-all flex items-center gap-1.5 select-none"
+                className="relative z-10 px-3.5 py-1.5 rounded-full text-xs font-medium text-neutral-300 hover:text-white border border-transparent hover:bg-white/[0.08] transition-all flex items-center gap-1.5 select-none cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Paylaş</span>
@@ -1058,7 +1058,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
               <button
                 onClick={onEdit}
                 title="Tarihi ve Başlığı Düzenle (Kısayol: E)"
-                className="px-3.5 py-1.5 rounded-full text-xs font-medium text-neutral-400 hover:text-white border border-transparent hover:bg-white/5 transition-all flex items-center gap-1.5 select-none"
+                className="relative z-10 px-3.5 py-1.5 rounded-full text-xs font-medium text-neutral-300 hover:text-white border border-transparent hover:bg-white/[0.08] transition-all flex items-center gap-1.5 select-none cursor-pointer"
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 <span>Düzenle</span>
@@ -1066,7 +1066,9 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
 
               {/* Floating Music Widget Button & Pop-up (Hidden when a video theme is active) */}
               {!theme.videoBackground && (
-                <FloatingMusicWidget themePrimary={theme.primary} />
+                <div className="relative z-10">
+                  <FloatingMusicWidget themePrimary={theme.primary} />
+                </div>
               )}
 
               {/* Picture-in-Picture / Floating Mode Button */}
@@ -1074,10 +1076,10 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                 <button
                   onClick={onTogglePiP}
                   title={isPiPActive ? 'Yüzen Pencereyi Kapat (Kısayol: P)' : 'Yüzen Pencere Modu (PiP - Kısayol: P)'}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all flex items-center gap-1.5 select-none cursor-pointer ${
+                  className={`relative z-10 px-3 py-1.5 rounded-full text-xs font-medium border transition-all flex items-center gap-1.5 select-none cursor-pointer ${
                     isPiPActive
                       ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40 shadow-xs'
-                      : 'text-neutral-400 hover:text-white border-transparent hover:bg-white/5'
+                      : 'text-neutral-300 hover:text-white border-transparent hover:bg-white/[0.08]'
                   }`}
                 >
                   <PictureInPicture2 className="w-3.5 h-3.5" />
@@ -1089,7 +1091,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
               <button
                 onClick={onToggleFullscreen}
                 title={isFullscreen ? 'Tam Ekrandan Çık (Kısayol: F veya Esc)' : 'Tam Ekran Modu (Kısayol: F)'}
-                className="p-1.5 px-2.5 rounded-full text-neutral-400 hover:text-white border border-transparent hover:bg-white/5 transition-all text-xs font-medium flex items-center select-none cursor-pointer"
+                className="relative z-10 p-1.5 px-2.5 rounded-full text-neutral-300 hover:text-white border border-transparent hover:bg-white/[0.08] transition-all text-xs font-medium flex items-center select-none cursor-pointer"
               >
                 {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
               </button>
@@ -1099,7 +1101,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                 <button
                   onClick={onOpenShortcuts}
                   title="Klavye Kısayolları (Kısayol: ?)"
-                  className="p-1.5 px-2 rounded-full text-neutral-400 hover:text-white border border-transparent hover:bg-white/5 transition-all text-xs font-medium flex items-center select-none"
+                  className="relative z-10 p-1.5 px-2 rounded-full text-neutral-300 hover:text-white border border-transparent hover:bg-white/[0.08] transition-all text-xs font-medium flex items-center select-none cursor-pointer"
                 >
                   <Keyboard className="w-3.5 h-3.5" />
                 </button>
@@ -1121,10 +1123,8 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
             className="fixed bottom-6 z-30 pointer-events-none"
           >
             <div 
-              className="px-5 py-2 rounded-full backdrop-blur-2xl border text-xs font-medium shadow-2xl flex items-center gap-2.5 select-none"
+              className="px-5 py-2 rounded-full bg-black/60 border border-white/15 backdrop-blur-xl text-xs font-medium flex items-center gap-2.5 select-none shadow-2xl"
               style={{
-                backgroundColor: 'rgba(18, 18, 22, 0.88)',
-                borderColor: 'rgba(255, 255, 255, 0.14)',
                 color: '#f3f4f6',
                 boxShadow: `0 10px 35px -5px ${theme.glow}`,
               }}

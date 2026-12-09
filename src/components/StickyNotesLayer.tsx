@@ -171,7 +171,7 @@ export const StickyNotesLayer: React.FC<StickyNotesLayerProps> = ({
     <div className="fixed inset-0 pointer-events-none z-30 overflow-hidden">
       {/* 1. Render all Sticky Notes */}
       {notes.map((note) => (
-        <div key={note.id} className="pointer-events-auto">
+        <div key={note.id} data-no-view-swipe="true" className="pointer-events-auto">
           <StickyNoteItem
             note={note}
             theme={theme}
@@ -186,7 +186,7 @@ export const StickyNotesLayer: React.FC<StickyNotesLayerProps> = ({
 
       {/* 2. Render all Square Rounded Weather Widgets */}
       {widgets.map((widget) => (
-        <div key={widget.id} className="pointer-events-auto">
+        <div key={widget.id} data-no-view-swipe="true" className="pointer-events-auto">
           <WeatherWidgetCard
             widget={widget}
             theme={theme}

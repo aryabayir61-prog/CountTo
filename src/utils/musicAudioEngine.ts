@@ -166,6 +166,7 @@ class HiddenMusicAudioEngine {
   public duration: number = 180;
   public isShuffle: boolean = false;
   public isRepeat: boolean = false;
+  public isMuted: boolean = false;
 
   // Coordinated audio ducking state for notifications & alarms
   private alarmDuck: boolean = false;
@@ -225,12 +226,29 @@ class HiddenMusicAudioEngine {
   }
 
   private applyEngineVolume(vol: number) {
+    const effectiveVol = this.isMuted ? 0 : vol;
     try {
-      this.player?.setVolume?.(vol);
+      if (this.isMuted) {
+        this.player?.mute?.();
+      } else {
+        this.player?.unMute?.();
+      }
+      this.player?.setVolume?.(effectiveVol);
     } catch {}
     if (this.html5Audio) {
-      this.html5Audio.volume = Math.max(0, Math.min(1, vol / 100));
+      this.html5Audio.muted = this.isMuted;
+      this.html5Audio.volume = Math.max(0, Math.min(1, effectiveVol / 100));
     }
+  }
+
+  public setMuted(muted: boolean) {
+    this.isMuted = muted;
+    this.applyEngineVolume(this.currentDuckVolume);
+    this.emit();
+  }
+
+  public toggleMute() {
+    this.setMuted(!this.isMuted);
   }
 
   private initDuckListeners() {
@@ -409,9 +427,7 @@ class HiddenMusicAudioEngine {
               } else {
                 this.duration = this.currentTrack?.durationSec || 180;
               }
-              try {
-                this.player.setVolume?.(this.getTargetVolume());
-              } catch {}
+              this.applyEngineVolume(this.getTargetVolume());
               this.startProgressTracker();
               this.emit();
             } else if (event.data === 3) {
@@ -699,9 +715,7 @@ class HiddenMusicAudioEngine {
           this.html5Audio.pause();
         } catch {}
       }
-      try {
-        this.player.setVolume?.(this.getTargetVolume());
-      } catch {}
+      this.applyEngineVolume(this.getTargetVolume());
       this.player.loadVideoById({
         videoId: vid,
         startSeconds: 0,

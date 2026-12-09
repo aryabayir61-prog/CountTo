@@ -73,18 +73,21 @@ export const CountdownList: React.FC<CountdownListProps> = ({
       <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between mb-6">
         {/* Search Input */}
         <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-neutral-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 z-10 pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Geri sayımlarda ara..."
-            className="w-full pl-9 pr-4 py-2 rounded-xl bg-neutral-900/80 border border-white/10 text-white placeholder-neutral-500 text-xs focus:outline-none focus:border-cyan-400/80 transition-colors"
+            className="w-full pl-9 pr-4 py-2 rounded-xl bg-black/40 border border-white/10 backdrop-blur-xl text-white placeholder-neutral-500 text-xs focus:outline-none focus:border-white/30 transition-colors"
           />
         </div>
 
         {/* Filter Segmented Controls */}
-        <div className="flex items-center p-1 bg-neutral-900/90 rounded-full border border-white/10 overflow-x-auto shadow-inner relative">
+        <div
+          data-no-view-swipe="true"
+          className="flex items-center p-1 bg-black/40 border border-white/10 backdrop-blur-xl shadow-inner rounded-full overflow-x-auto relative"
+        >
           {[
             { id: 'all', label: 'Tümü' },
             { id: 'genel', label: 'Saat' },
@@ -97,23 +100,22 @@ export const CountdownList: React.FC<CountdownListProps> = ({
               <button
                 key={tab.id}
                 onClick={() => setSelectedFilter(tab.id)}
-                className="relative px-4 py-1.5 text-xs font-semibold rounded-full select-none whitespace-nowrap transition-colors focus-visible:outline-none"
+                className="relative z-10 px-4 py-1.5 text-xs font-semibold rounded-full select-none whitespace-nowrap transition-colors focus-visible:outline-none cursor-pointer"
               >
                 {isActive && (
                   <motion.div
                     layoutId="activeFilterPill"
                     transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute inset-0 rounded-full border shadow-sm"
+                    className="absolute inset-0 rounded-full shadow-md"
                     style={{
                       backgroundColor: theme.primary,
-                      borderColor: `${theme.primary}dd`,
                       boxShadow: `0 4px 15px -3px ${theme.glow}`,
                     }}
                   />
                 )}
                 <span
                   className={`relative z-10 transition-colors duration-200 ${
-                    isActive ? 'text-neutral-950 font-bold' : 'text-neutral-400 hover:text-white'
+                    isActive ? 'text-neutral-950 font-bold' : 'text-neutral-300 hover:text-white'
                   }`}
                 >
                   {tab.label}
@@ -126,8 +128,8 @@ export const CountdownList: React.FC<CountdownListProps> = ({
 
       {/* Grid of Countdowns */}
       {filteredEvents.length === 0 ? (
-        <div className="p-12 text-center rounded-3xl border border-white/5 bg-neutral-900/40 backdrop-blur-md">
-          <Calendar className="w-10 h-10 text-neutral-600 mx-auto mb-3" />
+        <div className="p-12 text-center rounded-3xl border border-white/10 bg-black/30 backdrop-blur-xl">
+          <Calendar className="w-10 h-10 text-neutral-500 mx-auto mb-3" />
           <p className="text-sm font-medium text-neutral-300">Henüz eşleşen bir geri sayım bulunamadı.</p>
           <button
             onClick={onOpenCreateModal}
@@ -149,10 +151,10 @@ export const CountdownList: React.FC<CountdownListProps> = ({
             return (
               <div
                 key={ev.id}
-                className={`relative rounded-2xl border p-5 transition-all duration-300 flex flex-col justify-between backdrop-blur-xl ${
+                className={`relative rounded-2xl border p-5 transition-all duration-300 flex flex-col justify-between bg-black/35 backdrop-blur-xl ${
                   isActive
-                    ? 'border-white/30 bg-neutral-900/90 shadow-2xl'
-                    : 'border-white/10 bg-neutral-900/50 hover:border-white/20 hover:bg-neutral-900/70'
+                    ? 'border-white/30 shadow-xl'
+                    : 'border-white/10 hover:border-white/20'
                 }`}
                 style={{
                   boxShadow: isActive ? `0 10px 30px -10px ${evTheme.glow}` : undefined,

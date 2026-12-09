@@ -21,182 +21,15 @@ import {
   MicVocal,
 } from 'lucide-react';
 import { PRESET_SONGS, SongTrack, musicAudioEngine } from '../utils/musicAudioEngine';
-
-interface LyricLine {
-  timeSec: number | null;
-  text: string;
-  isInstrumental?: boolean;
-}
-
-interface LyricsResult {
-  trackId: string;
-  found: boolean;
-  synced: boolean;
-  lines: LyricLine[];
-}
+import {
+  LyricLine,
+  LyricsResult,
+  fetchLyricsDirectFromLrclib,
+  foldTrClient,
+  stripNoiseClient,
+} from '../utils/lyricsService';
 
 const clientLyricsCache = new Map<string, Omit<LyricsResult, 'trackId'>>();
-
-function foldTrClient(str: string): string {
-  return str
-    .replace(/İ/g, 'i')
-    .toLowerCase()
-    .replace(/ş/g, 's')
-    .replace(/ı/g, 'i')
-    .replace(/ğ/g, 'g')
-    .replace(/ü/g, 'u')
-    .replace(/ö/g, 'o')
-    .replace(/ç/g, 'c')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[&/\\#,+()$~%.'":*?<>{}\[\]|\-_!]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function stripNoiseClient(str: string): string {
-  return str
-    .replace(/\((?:feat|ft|with|featuring)[^)]*\)/gi, ' ')
-    .replace(/\[[^\]]*\]/g, ' ')
-    .replace(/\s*-\s*(?:single|album|ep|remastered|radio edit|version).*$/i, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function tokenizeClient(str: string): string[] {
-  const folded = foldTrClient(stripNoiseClient(str));
-  if (!folded) return [];
-  const raw = folded.split(' ').filter(Boolean);
-  const filtered = raw.filter(
-    (w) => w.length >= 2 && !['feat', 'ft', 'the', 'and', 've', 'ile', 'official', 'audio', 'video'].includes(w)
-  );
-  return filtered.length > 0 ? filtered : raw;
-}
-
-function parseLrcClient(lrc: string): LyricLine[] {
-  const rawEntries: LyricLine[] = [];
-  const lines = lrc.split(/\r?\n/);
-  const tagRegex = /\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g;
-  for (const rawLine of lines) {
-    const matches = [...rawLine.matchAll(tagRegex)];
-    if (matches.length === 0) continue;
-    const text = rawLine.replace(tagRegex, '').trim();
-    const isSymbolOnly = !text || /^[♪♫•.\-_\s]+$/.test(text);
-    for (const m of matches) {
-      const mins = parseInt(m[1], 10);
-      const secs = parseInt(m[2], 10);
-      const fracRaw = m[3] || '0';
-      const frac = parseInt(fracRaw.padEnd(3, '0').slice(0, 3), 10) / 1000;
-      rawEntries.push({
-        timeSec: mins * 60 + secs + frac,
-        text: isSymbolOnly ? '' : text,
-        isInstrumental: isSymbolOnly,
-      });
-    }
-  }
-  rawEntries.sort((a, b) => (a.timeSec ?? 0) - (b.timeSec ?? 0));
-  const out: LyricLine[] = [];
-  for (const entry of rawEntries) {
-    if (entry.isInstrumental) {
-      if (out.length === 0 || out[out.length - 1].isInstrumental) continue;
-      out.push(entry);
-    } else {
-      out.push(entry);
-    }
-  }
-  while (out.length > 0 && out[out.length - 1].isInstrumental) {
-    out.pop();
-  }
-  return out;
-}
-
-async function fetchLyricsDirectFromLrclib(
-  title: string,
-  artist: string,
-  durationSec: number,
-  signal: AbortSignal
-): Promise<Omit<LyricsResult, 'trackId'>> {
-  const cleanTitle = stripNoiseClient(title);
-  const primaryArtist = artist.split(/[,&]|feat\.?|ft\.?/i)[0]?.trim() || artist.trim();
-  const candidates: any[] = [];
-
-  const tryFetchJson = async (url: string) => {
-    try {
-      const res = await fetch(url, { signal });
-      if (!res.ok) return null;
-      return await res.json();
-    } catch {
-      return null;
-    }
-  };
-
-  const [exact, list] = await Promise.all([
-    tryFetchJson(
-      `https://lrclib.net/api/get?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(primaryArtist)}${
-        durationSec > 0 ? `&duration=${Math.round(durationSec)}` : ''
-      }`
-    ),
-    tryFetchJson(
-      `https://lrclib.net/api/search?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(primaryArtist)}`
-    ),
-  ]);
-
-  if (exact && !exact.statusCode) candidates.push(exact);
-  if (Array.isArray(list)) candidates.push(...list.slice(0, 12));
-
-  if (candidates.length === 0) {
-    const broad = await tryFetchJson(
-      `https://lrclib.net/api/search?q=${encodeURIComponent(`${cleanTitle} ${primaryArtist}`.trim())}`
-    );
-    if (Array.isArray(broad)) candidates.push(...broad.slice(0, 12));
-  }
-
-  const titleTokens = tokenizeClient(cleanTitle);
-  const artistTokens = tokenizeClient(artist);
-  let bestItem: any = null;
-  let bestScore = -Infinity;
-
-  for (const item of candidates) {
-    if (!item || item.instrumental) continue;
-    const itemHasSynced = typeof item.syncedLyrics === 'string' && item.syncedLyrics.trim().length > 20;
-    if (!itemHasSynced) continue;
-
-    const itemTrack = foldTrClient(stripNoiseClient(item.trackName || item.name || ''));
-    const itemArtist = foldTrClient(item.artistName || '');
-    if (titleTokens.length > 0) {
-      const matchedT = titleTokens.filter((t) => itemTrack.includes(t)).length;
-      if (matchedT / titleTokens.length < 0.65) continue;
-    }
-    if (artistTokens.length > 0) {
-      const matchedA = artistTokens.filter((a) => itemArtist.includes(a)).length;
-      if (matchedA === 0) continue;
-    }
-
-    let sc = 60;
-    if (durationSec > 0) {
-      if (typeof item.duration !== 'number' || item.duration <= 0) continue;
-      const diff = Math.abs(item.duration - durationSec);
-      if (diff > 5) continue;
-      sc = 100 - diff * 10;
-    }
-
-    if (sc > bestScore) {
-      bestScore = sc;
-      bestItem = item;
-    }
-  }
-
-  if (bestItem && bestScore > 0 && typeof bestItem.syncedLyrics === 'string' && bestItem.syncedLyrics.trim()) {
-    const parsed = parseLrcClient(bestItem.syncedLyrics);
-    const vocalLines = parsed.filter((l) => !l.isInstrumental && l.timeSec !== null);
-    const maxTime = vocalLines.reduce((m, l) => Math.max(m, l.timeSec ?? 0), 0);
-    const withinDuration = durationSec <= 0 || maxTime <= durationSec + 6;
-    if (vocalLines.length >= 4 && withinDuration) {
-      return { found: true, synced: true, lines: parsed };
-    }
-  }
-  return { found: false, synced: false, lines: [] };
-}
 
 type FullscreenView = 'turntable' | 'crate3d' | 'search';
 type CrateLayout = 'stack' | 'shelf';
@@ -302,6 +135,11 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
   const wasDraggedRef = useRef<boolean>(false);
   const wheelSnapTimerRef = useRef<number | null>(null);
   const [hoveredCrateId, setHoveredCrateId] = useState<string | null>(null);
+  const crateStageRef = useRef<HTMLDivElement | null>(null);
+  const [crateStageSize, setCrateStageSize] = useState<{ w: number; h: number }>({
+    w: 1200,
+    h: 580,
+  });
 
   const uniqueCrateTracks = useMemo(() => {
     const base = crateTracks.length > 0 ? crateTracks : PRESET_SONGS;
@@ -593,6 +431,24 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
     return () => window.cancelAnimationFrame(rafId);
   }, [isOpen, view]);
 
+  // Measure 3D stage dimensions for responsive CoverFlow cover sizing
+  useEffect(() => {
+    if (!isOpen || view !== 'crate3d') return;
+    const el = crateStageRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      setCrateStageSize({
+        w: el.clientWidth || window.innerWidth,
+        h: el.clientHeight || window.innerHeight * 0.65,
+      });
+    };
+    updateSize();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isOpen, view]);
+
   // Keyboard navigation in 3D view + Space play/pause in turntable view
   useEffect(() => {
     if (!isOpen) return;
@@ -751,6 +607,21 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
     setView('turntable');
   };
 
+  const handleCoverFlowCardClick = (track: SongTrack, index: number) => {
+    if (wasDraggedRef.current) {
+      wasDraggedRef.current = false;
+      return;
+    }
+    if (Math.abs(index - targetIndexRef.current) > 0.35) {
+      targetIndexRef.current = index;
+      setTargetIndex(index);
+      return;
+    }
+    onHoverTrack(null);
+    onSelectTrack(track, uniqueCrateTracks);
+    setView('turntable');
+  };
+
   const activeSearchList = useMemo(() => {
     const trimmed = searchQuery.trim();
     if (!trimmed) return uniqueCrateTracks;
@@ -781,13 +652,16 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
           <div
             className="pointer-events-none absolute inset-0 transition-all duration-1000"
             style={{
-              background: `
-                radial-gradient(ellipse 75% 65% at 50% 44%, color-mix(in srgb, ${activeColors[0]} 22%, #242429) 0%, #16161a 56%, #0c0c0f 100%)
-              `,
+              background:
+                view === 'crate3d' && crateLayout === 'shelf'
+                  ? `radial-gradient(ellipse 60% 45% at 50% 46%, color-mix(in srgb, ${focusedCrateTrack.colors?.[0] || activeColors[0]} 14%, #08080a) 0%, #000000 72%)`
+                  : `radial-gradient(ellipse 75% 65% at 50% 44%, color-mix(in srgb, ${activeColors[0]} 22%, #242429) 0%, #16161a 56%, #0c0c0f 100%)`,
             }}
           />
           <div
-            className="pointer-events-none absolute inset-0 opacity-35 transition-all duration-1000"
+            className={`pointer-events-none absolute inset-0 transition-opacity duration-700 ${
+              view === 'crate3d' && crateLayout === 'shelf' ? 'opacity-0' : 'opacity-35'
+            }`}
             style={{
               background: `radial-gradient(circle at 28% 52%, ${activeColors[1]}2e 0%, transparent 52%)`,
             }}
@@ -813,7 +687,7 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
                   <button
                     type="button"
                     onClick={() => setCrateLayout('shelf')}
-                    title="Yatay Raf"
+                    title="CoverFlow"
                     className={`p-1.5 rounded-full transition-colors cursor-pointer ${
                       crateLayout === 'shelf'
                         ? 'bg-white text-neutral-950 shadow-sm'
@@ -1270,6 +1144,7 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
 
               {view === 'crate3d' && (
                 <motion.div
+                  ref={crateStageRef}
                   key="stage-crate3d"
                   initial={{ opacity: 0, scale: 0.97 }}
                   animate={{ opacity: 1, scale: 1 }}
@@ -1282,8 +1157,8 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
                   onPointerCancel={handleCratePointerUp}
                   className="relative w-full h-full flex items-center justify-center touch-none cursor-grab active:cursor-grabbing"
                   style={{
-                    perspective: crateLayout === 'stack' ? '1050px' : '1350px',
-                    perspectiveOrigin: '50% 50%',
+                    perspective: crateLayout === 'stack' ? '1050px' : '1150px',
+                    perspectiveOrigin: crateLayout === 'stack' ? '50% 50%' : '50% 45%',
                   }}
                 >
                   {crateLayout === 'stack' ? (
@@ -1411,106 +1286,155 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
                       })}
                     </div>
                   ) : (
-                    /* ===== 3D HORIZONTAL VINYL SHELF (Reference: image_1bd84f1b.png top-left) ===== */
-                    <div
-                      className="relative w-full h-[360px] sm:h-[420px] flex items-center justify-center"
-                      style={{ transformStyle: 'preserve-3d' }}
-                    >
-                      {uniqueCrateTracks.map((track, index) => {
-                        const offset = index - smoothIndex;
-                        if (Math.abs(offset) > 5.5) return null;
+                    /* ===== APPLE COVERFLOW 3D BILATERAL CAROUSEL + FLOOR REFLECTIONS ===== */
+                    (() => {
+                      const coverSize = Math.round(
+                        Math.max(
+                          156,
+                          Math.min(
+                            296,
+                            Math.min(crateStageSize.w * 0.36, crateStageSize.h * 0.44)
+                          )
+                        )
+                      );
+                      const reflectionHeight = Math.round(coverSize * 0.52);
+                      const innerSpread = coverSize * 0.44;
+                      const outerStep = coverSize * 0.34;
 
-                        const isHoveredItem = hoveredCrateId === track.id;
-                        const absOffset = Math.abs(offset);
-                        const isFocused = absOffset < 0.42;
-                        const spineBg = track.colors?.[0] || '#27272a';
-                        const lightText = !isHexColorLight(spineBg);
-                        const shadeAlpha = Math.min(0.4, absOffset * 0.08);
+                      return (
+                        <div
+                          className="relative w-full h-full flex items-center justify-center -translate-y-7 sm:-translate-y-9"
+                          style={{ transformStyle: 'preserve-3d' }}
+                        >
+                          {uniqueCrateTracks.map((track, index) => {
+                            const offset = index - smoothIndex;
+                            const absOffset = Math.abs(offset);
+                            if (absOffset > 5.4) return null;
 
-                        const translateX =
-                          offset * 108 + Math.tanh(offset * 2.4) * 98;
-                        const translateZ =
-                          -36 - absOffset * 28 + (isFocused ? 124 : 0) + (isHoveredItem ? 44 : 0);
-                        const rotateY = isFocused ? 14 : isHoveredItem ? 18 : 54;
+                            const isHoveredItem = hoveredCrateId === track.id;
+                            const isCentered = absOffset < 0.35;
 
-                        return (
-                          <div
-                            key={track.id}
-                            onMouseEnter={() => {
-                              setHoveredCrateId(track.id);
-                              onHoverTrack(track);
-                            }}
-                            onMouseLeave={() => {
-                              setHoveredCrateId(null);
-                              onHoverTrack(null);
-                            }}
-                            onClick={() => handlePickRecordFromCrate(track)}
-                            style={{
-                              transformStyle: 'preserve-3d',
-                              transform: `translate3d(${translateX}px, 0, ${translateZ}px) rotateY(${rotateY}deg)`,
-                              zIndex: Math.round(200 - absOffset * 20 + (isHoveredItem ? 45 : 0)),
-                              transition: isHoveredItem
-                                ? 'transform 220ms cubic-bezier(0.16,1,0.3,1)'
-                                : undefined,
-                            }}
-                            className="absolute w-[220px] h-[220px] sm:w-[270px] sm:h-[270px] cursor-pointer"
-                          >
-                            {/* Front Cover Face */}
-                            <div
-                              className="absolute inset-0 rounded-[4px] overflow-hidden bg-neutral-900 border border-white/15"
-                              style={{
-                                transform: 'translateZ(10px)',
-                                backfaceVisibility: 'hidden',
-                                boxShadow: '0 24px 48px rgba(0,0,0,0.75)',
-                              }}
-                            >
-                              <img
-                                src={track.albumCover}
-                                alt={track.name}
-                                referrerPolicy="no-referrer"
-                                draggable={false}
-                                className="w-full h-full object-cover pointer-events-none"
-                                loading="eager"
-                                decoding="async"
-                              />
+                            // Bilateral Apple CoverFlow fan:
+                            // Left wing (offset < 0): +rotateY faces inward to center
+                            // Center (offset = 0): 0deg face-on
+                            // Right wing (offset > 0): -rotateY faces inward to center
+                            const rotateY = -Math.tanh(offset * 2.35) * 56;
+                            const translateX =
+                              offset * outerStep + Math.tanh(offset * 2.25) * innerSpread;
+                            const translateZ =
+                              Math.exp(-(offset * offset) * 2.6) * 165 -
+                              105 -
+                              absOffset * 24 +
+                              (isHoveredItem && !isCentered ? 14 : 0);
+
+                            const shadeAlpha = Math.min(0.62, Math.max(0, (absOffset - 0.3) * 0.14));
+                            const edgeFadeOpacity =
+                              absOffset > 4.2 ? Math.max(0, 1 - (absOffset - 4.2) / 1.2) : 1;
+
+                            const fallbackGradient = `linear-gradient(135deg, ${
+                              track.colors?.[0] || '#27272a'
+                            }, ${track.colors?.[1] || '#09090b'})`;
+
+                            return (
                               <div
-                                className="absolute inset-0 pointer-events-none"
-                                style={{ backgroundColor: `rgba(10,10,14,${shadeAlpha})` }}
-                              />
-                              <div className="absolute inset-0 bg-gradient-to-br from-white/10 via-transparent to-black/30 pointer-events-none" />
-                            </div>
-
-                            {/* Back Cover Face */}
-                            <div
-                              className="absolute inset-0 rounded-[4px] overflow-hidden bg-neutral-950 border border-white/10"
-                              style={{
-                                transform: 'rotateY(180deg) translateZ(10px)',
-                                backfaceVisibility: 'hidden',
-                              }}
-                            />
-
-                            {/* Left Vertical Spine Face */}
-                            <div
-                              className="absolute top-0 bottom-0 left-0 -ml-[10px] w-[20px] flex items-center justify-center overflow-hidden border-x border-black/25 shadow-md"
-                              style={{
-                                backgroundColor: spineBg,
-                                color: lightText ? '#fafafa' : '#111115',
-                                transformOrigin: 'center center',
-                                transform: 'rotateY(-90deg)',
-                                backfaceVisibility: 'hidden',
-                              }}
-                            >
-                              <span
-                                className="text-[10px] font-bold tracking-tight whitespace-nowrap truncate max-h-[88%]"
-                                style={{ writingMode: 'vertical-rl' }}
+                                key={track.id}
+                                onMouseEnter={() => {
+                                  setHoveredCrateId(track.id);
+                                  onHoverTrack(track);
+                                }}
+                                onMouseLeave={() => {
+                                  setHoveredCrateId(null);
+                                  onHoverTrack(null);
+                                }}
+                                onClick={() => handleCoverFlowCardClick(track, index)}
+                                onDoubleClick={() => handlePickRecordFromCrate(track)}
+                                style={{
+                                  width: `${coverSize}px`,
+                                  height: `${coverSize}px`,
+                                  transformStyle: 'preserve-3d',
+                                  transform: `translate3d(${translateX}px, 0px, ${translateZ}px) rotateY(${rotateY}deg)`,
+                                  zIndex: Math.round(300 - absOffset * 24),
+                                  opacity: edgeFadeOpacity,
+                                }}
+                                className="absolute cursor-pointer will-change-transform"
                               >
-                                {track.name} · {track.artist}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                                {/* Main Square Album Artwork */}
+                                <div
+                                  className="relative w-full h-full rounded-[8px] sm:rounded-[10px] overflow-hidden border border-white/15 bg-neutral-950"
+                                  style={{
+                                    background: fallbackGradient,
+                                    boxShadow: isCentered
+                                      ? '0 26px 64px rgba(0,0,0,0.92), 0 0 0 1px rgba(255,255,255,0.12)'
+                                      : '0 18px 42px rgba(0,0,0,0.85)',
+                                  }}
+                                >
+                                  <img
+                                    src={track.albumCover}
+                                    alt={track.name}
+                                    referrerPolicy="no-referrer"
+                                    draggable={false}
+                                    loading="eager"
+                                    decoding="async"
+                                    className="w-full h-full object-cover pointer-events-none"
+                                  />
+                                  {/* Distance shading & studio top highlight */}
+                                  <div
+                                    className="absolute inset-0 pointer-events-none transition-opacity duration-200"
+                                    style={{
+                                      backgroundColor: `rgba(0,0,0,${
+                                        isHoveredItem ? Math.max(0, shadeAlpha - 0.16) : shadeAlpha
+                                      })`,
+                                    }}
+                                  />
+                                  <div className="absolute inset-0 bg-gradient-to-b from-white/10 via-transparent to-black/25 pointer-events-none" />
+                                </div>
+
+                                {/* Glossy Piano-Black Floor Mirror Reflection */}
+                                <div
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute left-0 right-0 overflow-hidden rounded-t-[8px] sm:rounded-t-[10px]"
+                                  style={{
+                                    top: `${coverSize + 3}px`,
+                                    height: `${reflectionHeight}px`,
+                                    maskImage:
+                                      'linear-gradient(to bottom, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.18) 44%, transparent 90%)',
+                                    WebkitMaskImage:
+                                      'linear-gradient(to bottom, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.18) 44%, transparent 90%)',
+                                  }}
+                                >
+                                  <div
+                                    className="relative w-full"
+                                    style={{
+                                      height: `${coverSize}px`,
+                                      transform: 'scaleY(-1)',
+                                      background: fallbackGradient,
+                                    }}
+                                  >
+                                    <img
+                                      src={track.albumCover}
+                                      alt=""
+                                      referrerPolicy="no-referrer"
+                                      draggable={false}
+                                      loading="eager"
+                                      decoding="async"
+                                      className="w-full h-full object-cover"
+                                    />
+                                    <div
+                                      className="absolute inset-0"
+                                      style={{
+                                        backgroundColor: `rgba(0,0,0,${
+                                          isHoveredItem ? Math.max(0, shadeAlpha - 0.16) : shadeAlpha
+                                        })`,
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()
                   )}
 
                   {/* Focused Track Subtle Indicator in 3D Mode */}

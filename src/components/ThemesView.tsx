@@ -68,13 +68,13 @@ export const ThemesView: React.FC<ThemesViewProps> = ({
               key={tid}
               onClick={() => handleCardClick(tid)}
               onMouseEnter={() => playHoverClickSound()}
-              className={`group cursor-pointer rounded-3xl border p-6 transition-all duration-300 relative overflow-hidden backdrop-blur-xl ${
+              className={`group cursor-pointer rounded-3xl border p-6 transition-all duration-300 relative overflow-hidden bg-black/35 backdrop-blur-xl ${
                 isSelected
-                  ? 'border-white/50 bg-neutral-900/90 ring-2 ring-white/20 shadow-2xl scale-[1.01]'
-                  : 'border-white/10 bg-neutral-900/40 hover:border-white/25 hover:bg-neutral-900/60'
+                  ? 'border-white/50 ring-2 ring-white/20 shadow-2xl scale-[1.01]'
+                  : 'border-white/10 hover:border-white/25'
               }`}
               style={{
-                boxShadow: isSelected ? `0 15px 35px -10px ${t.glow}` : undefined,
+                boxShadow: isSelected ? `0 18px 40px -12px ${t.glow}` : undefined,
               }}
             >
               {/* Preview Sphere or Video Cover Thumbnail */}
@@ -184,7 +184,7 @@ export const ThemesView: React.FC<ThemesViewProps> = ({
 
       {/* Minik Ambiyans Sesi Açma / Kapatma Switchi */}
       {onToggleAmbient && (
-        <div className="mt-8 p-3.5 sm:p-4 rounded-2xl bg-neutral-900/70 border border-white/10 backdrop-blur-xl max-w-md mx-auto shadow-xl flex items-center justify-between gap-4">
+        <div className="mt-8 p-3.5 sm:p-4 rounded-2xl bg-black/40 backdrop-blur-xl border border-white/10 max-w-md mx-auto shadow-xl flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div 
               className={`p-2 sm:p-2.5 rounded-xl border transition-all ${
@@ -249,7 +249,7 @@ export const ThemesView: React.FC<ThemesViewProps> = ({
       <div className="mt-12 text-center pb-8">
         <button
           onClick={onBackToDisplay}
-          className="px-6 py-2.5 rounded-full bg-neutral-900 border border-white/10 hover:border-white/25 text-white font-semibold text-xs shadow-xl transition-all hover:scale-105 active:scale-95 cursor-pointer"
+          className="px-6 py-2.5 rounded-full bg-black/40 border border-white/15 hover:bg-black/60 hover:border-white/30 backdrop-blur-xl text-white font-semibold text-xs shadow-xl transition-all hover:scale-105 active:scale-95 cursor-pointer"
         >
           Geri Sayım Ekranına Dön
         </button>
