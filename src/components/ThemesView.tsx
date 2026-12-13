@@ -1,6 +1,6 @@
 import React from 'react';
 import { Check, Sparkles, Volume2, VolumeX } from 'lucide-react';
-import { ThemeId } from '../types/countdown';
+import { ThemeConfig, ThemeId } from '../types/countdown';
 import { THEMES } from '../utils/themes';
 import { playThemeSound, playHoverClickSound } from '../utils/audio';
 import { recordThemeSelection } from '../utils/themeRecommendations';
@@ -13,6 +13,35 @@ interface ThemesViewProps {
   onBackToDisplay: () => void;
   ambientEnabled?: boolean;
   onToggleAmbient?: () => void;
+  keynoteScatterProgress?: number;
+  keynoteGridOnly?: boolean;
+  keynoteCarouselIndex?: number;
+  extraThemes?: ThemeConfig[];
+}
+
+const SCATTER_OFFSETS: {
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  scale: number;
+}[] = [
+  { x: -240, y: -155, z: 160, rx: 24, ry: -32, rz: -14, scale: 1.06 },
+  { x: 35, y: -215, z: 220, rx: 30, ry: 12, rz: 7, scale: 1.12 },
+  { x: 255, y: -140, z: 150, rx: 18, ry: 34, rz: 16, scale: 1.05 },
+  { x: -310, y: 20, z: 130, rx: -16, ry: -36, rz: -10, scale: 0.96 },
+  { x: 10, y: 45, z: 280, rx: -22, ry: 10, rz: -6, scale: 1.16 },
+  { x: 295, y: -15, z: 185, rx: -14, ry: 28, rz: 13, scale: 1.08 },
+  { x: -220, y: 185, z: 120, rx: -28, ry: -24, rz: 10, scale: 0.94 },
+  { x: -25, y: 205, z: 195, rx: -24, ry: -12, rz: -9, scale: 1.04 },
+  { x: 235, y: 165, z: 170, rx: -20, ry: 30, rz: -12, scale: 1.02 },
+];
+
+function easeOutQuint(v: number): number {
+  const x = Math.max(0, Math.min(1, v));
+  return 1 - Math.pow(1 - x, 5);
 }
 
 export const ThemesView: React.FC<ThemesViewProps> = ({
@@ -21,9 +50,15 @@ export const ThemesView: React.FC<ThemesViewProps> = ({
   onBackToDisplay,
   ambientEnabled = false,
   onToggleAmbient,
+  keynoteScatterProgress,
+  keynoteGridOnly = false,
+  keynoteCarouselIndex,
+  extraThemes = [],
 }) => {
-  const themeIds = Object.keys(THEMES) as ThemeId[];
-  const activeThemeConfig = THEMES[currentTheme];
+  const baseThemes = Object.values(THEMES);
+  const allThemes = extraThemes.length > 0 ? [...extraThemes, ...baseThemes] : baseThemes;
+  const activeThemeConfig = THEMES[currentTheme] || THEMES.aurora;
+  const isScatterControlled = keynoteScatterProgress !== undefined;
 
   const handleCardClick = (tid: ThemeId) => {
     recordThemeSelection(tid);
@@ -34,15 +69,30 @@ export const ThemesView: React.FC<ThemesViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 z-10 select-none">
+    <div
+      className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 z-10 select-none"
+      style={isScatterControlled ? { perspective: '1500px' } : undefined}
+    >
       {/* Sizin İçin Önerdiğimiz CountTo Temaları 3D Carousel Slider */}
-      <RecommendedThemesSlider
-        currentTheme={currentTheme}
-        onSelectTheme={onSelectTheme}
-      />
+      {!keynoteGridOnly && (
+        <RecommendedThemesSlider
+          currentTheme={currentTheme}
+          onSelectTheme={onSelectTheme}
+          controlledActiveIndex={keynoteCarouselIndex}
+        />
+      )}
 
       {/* Clean Divider & Section Header */}
-      <div className="mb-6 sm:mb-8 pt-3 sm:pt-4 border-t border-white/10 flex items-center justify-between">
+      <div
+        className={`mb-6 sm:mb-8 ${
+          keynoteGridOnly ? 'pt-0' : 'pt-3 sm:pt-4 border-t border-white/10'
+        } flex items-center justify-between transition-opacity duration-300`}
+        style={
+          isScatterControlled
+            ? { opacity: easeOutQuint(Math.max(0.25, keynoteScatterProgress ?? 1)) }
+            : undefined
+        }
+      >
         <div>
           <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white flex items-center gap-2.5">
             <Sparkles className="w-5 h-5 text-cyan-400" />
@@ -53,29 +103,64 @@ export const ThemesView: React.FC<ThemesViewProps> = ({
           </p>
         </div>
         <span className="text-xs font-semibold text-neutral-400 bg-white/5 border border-white/10 px-3 py-1 rounded-full">
-          {themeIds.length} Tema
+          {allThemes.length} Tema
         </span>
       </div>
 
       {/* Grid of Themes - Expansive 3 Columns with Generous Width */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
-        {themeIds.map((tid) => {
-          const t = THEMES[tid];
-          const isSelected = tid === currentTheme;
+      <div
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7"
+        style={isScatterControlled ? { transformStyle: 'preserve-3d' } : undefined}
+      >
+        {allThemes.map((t, idx) => {
+          const tid = t.id;
+          const isSelected = tid === currentTheme && idx >= extraThemes.length;
+
+          let scatterStyle: React.CSSProperties | undefined;
+          if (isScatterControlled) {
+            const pRaw = keynoteScatterProgress ?? 1;
+            const stagger = (idx % 9) * 0.045;
+            const localP = easeOutQuint(
+              Math.max(0, Math.min(1, (pRaw - stagger) / Math.max(0.15, 1 - stagger)))
+            );
+            const inv = 1 - localP;
+            const off = SCATTER_OFFSETS[idx % SCATTER_OFFSETS.length];
+            const tx = (off.x * inv).toFixed(1);
+            const ty = (off.y * inv).toFixed(1);
+            const tz = (off.z * inv).toFixed(1);
+            const rx = (off.rx * inv).toFixed(1);
+            const ry = (off.ry * inv).toFixed(1);
+            const rz = (off.rz * inv).toFixed(1);
+            const sc = (1 + (off.scale - 1) * inv).toFixed(3);
+            scatterStyle = {
+              transform: `translate3d(${tx}px, ${ty}px, ${tz}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg) scale(${sc})`,
+              transformStyle: 'preserve-3d',
+              opacity: Math.min(1, 0.45 + localP * 0.55),
+              boxShadow: isSelected
+                ? `0 18px 40px -12px ${t.glow}`
+                : inv > 0.04
+                  ? `0 24px 48px -12px ${t.glow}`
+                  : undefined,
+            };
+          } else if (isSelected) {
+            scatterStyle = {
+              boxShadow: `0 18px 40px -12px ${t.glow}`,
+            };
+          }
 
           return (
             <div
-              key={tid}
+              key={`${tid}-${idx}`}
               onClick={() => handleCardClick(tid)}
               onMouseEnter={() => playHoverClickSound()}
-              className={`group cursor-pointer rounded-3xl border p-6 transition-all duration-300 relative overflow-hidden bg-black/35 backdrop-blur-xl ${
+              className={`group cursor-pointer rounded-3xl border p-6 ${
+                isScatterControlled ? '' : 'transition-all duration-300'
+              } relative overflow-hidden bg-black/35 backdrop-blur-xl ${
                 isSelected
                   ? 'border-white/50 ring-2 ring-white/20 shadow-2xl scale-[1.01]'
                   : 'border-white/10 hover:border-white/25'
               }`}
-              style={{
-                boxShadow: isSelected ? `0 18px 40px -12px ${t.glow}` : undefined,
-              }}
+              style={scatterStyle}
             >
               {/* Preview Sphere or Video Cover Thumbnail */}
               <div className="relative h-32 sm:h-36 w-full rounded-2xl overflow-hidden mb-5 border border-white/10 flex items-center justify-center">
@@ -160,7 +245,7 @@ export const ThemesView: React.FC<ThemesViewProps> = ({
                       className="w-3.5 h-3.5 rounded-full inline-block border border-white/20 shrink-0"
                       style={{ backgroundColor: t.secondary }}
                     />
-                    <span className="text-xs text-neutral-400 capitalize">{tid}</span>
+                    <span className="text-xs text-neutral-400 capitalize">{tid.replace(/_/g, ' ')}</span>
                   </div>
                 </div>
 

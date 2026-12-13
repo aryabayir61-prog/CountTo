@@ -582,31 +582,31 @@ export const CountToAdVideoView: React.FC<CountToAdVideoViewProps> = ({ onReturn
             <div className="w-full flex items-center justify-center my-4 min-h-[140px] sm:min-h-[180px]">
               {activeStyle === 'countTo' && (
                 <div className="scale-100 sm:scale-110 transition-transform">
-                  <CountToRollView time={sampleTime} theme={currentTheme} showMilliseconds={true} />
+                  <CountToRollView time={sampleTime} theme={currentTheme} showMilliseconds={true} hideDays={currentTime >= 40 && currentTime < 46} />
                 </div>
               )}
 
               {activeStyle === 'flip' && (
                 <div className="scale-90 sm:scale-105 transition-transform">
-                  <FlipCardView time={sampleTime} theme={currentTheme} showMilliseconds={false} />
+                  <FlipCardView time={sampleTime} theme={currentTheme} showMilliseconds={false} hideDays={currentTime >= 40 && currentTime < 46} />
                 </div>
               )}
 
               {activeStyle === 'orbital' && (
                 <div className="scale-85 sm:scale-100 transition-transform">
-                  <OrbitalRingsView time={sampleTime} theme={currentTheme} showMilliseconds={false} />
+                  <OrbitalRingsView time={sampleTime} theme={currentTheme} showMilliseconds={false} hideDays={currentTime >= 40 && currentTime < 46} />
                 </div>
               )}
 
               {activeStyle === 'kinetic' && (
                 <div className="scale-90 sm:scale-105 transition-transform">
-                  <KineticRollView time={sampleTime} theme={currentTheme} showMilliseconds={false} />
+                  <KineticRollView time={sampleTime} theme={currentTheme} showMilliseconds={false} hideDays={currentTime >= 40 && currentTime < 46} />
                 </div>
               )}
 
               {activeStyle === 'monolith' && (
                 <div className="scale-90 sm:scale-100 transition-transform">
-                  <MonolithView time={sampleTime} theme={currentTheme} showMilliseconds={false} />
+                  <MonolithView time={sampleTime} theme={currentTheme} showMilliseconds={false} hideDays={currentTime >= 40 && currentTime < 46} />
                 </div>
               )}
             </div>

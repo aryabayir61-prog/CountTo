@@ -18,9 +18,37 @@ import {
 } from 'lucide-react';
 import { StickyNote, NoteSticker, NoteGif } from '../types/stickyNote';
 import { ThemeConfig } from '../types/countdown';
-import { playPaperTearSound, playHoverClickSound, playCelebrationChime } from '../utils/audio';
+import { playPaperTearSound, playHoverClickSound, playCelebrationChime, playLiquidPopSound } from '../utils/audio';
 import { fireCelebrationConfetti } from '../utils/confetti';
 import { STICKERS, STICKER_CATEGORIES, StickerDefinition } from '../data/stickers';
+import {
+  parseNoteIntelligenceCommands,
+  NoteIntelligenceCommand,
+  foldTurkish,
+} from '../utils/noteIntelligence';
+
+function endsWithIncompleteConnector(rawText: string): boolean {
+  const trimmed = rawText.replace(/\u200B/g, '').trim();
+  if (!trimmed) return false;
+  if (/[,;+\->|]$/.test(trimmed)) return true;
+  const lastWord = foldTurkish(trimmed.split(/\s+/).pop() || '');
+  return [
+    've',
+    'veya',
+    'ardindan',
+    'ardndan',
+    'sonra',
+    'sonrasinda',
+    'ayrica',
+    'hem',
+    'ile',
+    'adi',
+    'ismi',
+    'saat',
+    'temayi',
+    'temasi',
+  ].includes(lastWord);
+}
 
 interface GifSearchResult {
   id: string;
@@ -110,6 +138,8 @@ interface StickyNoteItemProps {
   note: StickyNote;
   theme: ThemeConfig;
   isGlobalFocusMode?: boolean;
+  showcaseContent?: string;
+  showcaseIntelPhase?: 'idle' | 'orbiting' | 'settling' | 'vanishing';
   onUpdate: (id: string, updates: Partial<StickyNote>) => void;
   onDelete: (id: string) => void;
   onAddAnother: (sourceX: number, sourceY: number) => void;
@@ -130,6 +160,8 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
   note,
   theme,
   isGlobalFocusMode = false,
+  showcaseContent,
+  showcaseIntelPhase,
   onUpdate,
   onDelete,
   onAddAnother,
@@ -150,6 +182,7 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
   const [failedGifIds, setFailedGifIds] = useState<Record<string, boolean>>({});
   const [draggedGifId, setDraggedGifId] = useState<string | null>(null);
   const [isKronometreCmdActive, setIsKronometreCmdActive] = useState<boolean>(false);
+  const [noteIntelPhase, setNoteIntelPhase] = useState<'idle' | 'orbiting' | 'settling' | 'vanishing'>('idle');
 
   const [isHovered, setIsHovered] = useState<boolean>(false);
   const [isEditorFocused, setIsEditorFocused] = useState<boolean>(false);
@@ -161,6 +194,10 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
   const gifAbortRef = useRef<AbortController | null>(null);
   const kronoLastKeyRef = useRef<string | null>(null);
   const kronoDebounceRef = useRef<number | null>(null);
+  const intelDebounceRef = useRef<number | null>(null);
+  const intelTimersRef = useRef<number[]>([]);
+  const noteIntelPhaseRef = useRef<'idle' | 'orbiting' | 'settling' | 'vanishing'>('idle');
+  noteIntelPhaseRef.current = noteIntelPhase;
 
   const contentRef = useRef<HTMLDivElement | null>(null);
   const isDraggingRef = useRef<boolean>(false);
@@ -170,6 +207,10 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
     startX: 0,
     startY: 0,
   });
+
+  const isMinimized = Boolean(note.isMinimized);
+  const isExpanded = Boolean(note.isExpanded);
+  const noteWidth = isExpanded ? Math.max(note.width || 270, 355) : (note.width || 270);
 
   // Effective header color: custom chosen color or active theme primary
   const headerColor = note.color || theme.primary;
@@ -185,6 +226,7 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
   // In focus mode, controls are smoothly hidden unless the user hovers over the note or focuses it to edit
   const isControlsHidden = Boolean(
     isGlobalFocusMode &&
+      !isMinimized &&
       !isHovered &&
       !isEditorFocused &&
       !showColorMenu &&
@@ -221,11 +263,28 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
   }, [isControlsHidden, note.y, note.gifs]);
 
   const partyFiredRef = useRef<boolean>(false);
+  const thumbCmdFiredRef = useRef<boolean>(false);
 
-  // Helper to evaluate secret sticky note commands (/kronometre, /parti, /zar)
+  // Helper to evaluate secret sticky note commands (/kronometre, /parti, /zar, /counttotutorialvidkapakfoto)
   const syncKronometreCommand = useCallback(
     (plainText: string, immediate: boolean) => {
       const trimmed = plainText.replace(/\u200B/g, '').trimStart();
+
+      // Check /counttotutorialvidkapakfoto command
+      if (/^\/counttotutorialvidkapakfoto(?:\s|$)/i.test(trimmed)) {
+        if (!thumbCmdFiredRef.current || immediate) {
+          thumbCmdFiredRef.current = true;
+          playLiquidPopSound(0.12);
+          window.dispatchEvent(
+            new CustomEvent('countto-tutorial-thumbnail-command', {
+              detail: { action: 'open', noteId: note.id },
+            })
+          );
+        }
+        return;
+      } else {
+        thumbCmdFiredRef.current = false;
+      }
 
       // Check /parti command
       if (/^\/parti(?:\s|$)/i.test(trimmed)) {
@@ -299,37 +358,114 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
     [note.id, onUpdate]
   );
 
-  // Cleanup kronometre debounce timer on unmount
+  const clearIntelTimers = useCallback(() => {
+    if (intelDebounceRef.current) {
+      window.clearTimeout(intelDebounceRef.current);
+      intelDebounceRef.current = null;
+    }
+    if (intelTimersRef.current.length > 0) {
+      intelTimersRef.current.forEach((id) => window.clearTimeout(id));
+      intelTimersRef.current = [];
+    }
+  }, []);
+
+  const triggerNoteIntelligence = useCallback(
+    (commands: NoteIntelligenceCommand[]) => {
+      if (commands.length === 0 || noteIntelPhaseRef.current !== 'idle' || isTearing) return;
+
+      clearIntelTimers();
+      setShowColorMenu(false);
+      setShowStickerPicker(false);
+      setShowGifPicker(false);
+      setNoteIntelPhase('orbiting');
+
+      const onlyNoteColor = commands.every((c) => c.type === 'note_color');
+      const orbitMs = commands.length > 1 ? 1320 : 1120;
+
+      const tExecute = window.setTimeout(() => {
+        playLiquidPopSound(0.14);
+
+        const colorCmd = commands.find((c) => c.type === 'note_color');
+        if (colorCmd && colorCmd.type === 'note_color') {
+          onUpdate(note.id, { color: colorCmd.color });
+        }
+
+        const appCommands = commands.filter((c) => c.type !== 'note_color');
+        if (appCommands.length > 0) {
+          window.dispatchEvent(
+            new CustomEvent<NoteIntelligenceCommand[]>('countto-note-intelligence-batch', {
+              detail: appCommands,
+            })
+          );
+        }
+
+        setNoteIntelPhase('settling');
+
+        if (onlyNoteColor) {
+          const tReset = window.setTimeout(() => {
+            setNoteIntelPhase('idle');
+          }, 320);
+          intelTimersRef.current.push(tReset);
+        }
+      }, orbitMs);
+
+      const tVanish = window.setTimeout(() => {
+        if (onlyNoteColor) return;
+        setNoteIntelPhase('vanishing');
+      }, orbitMs + 320);
+
+      const tDelete = window.setTimeout(() => {
+        if (onlyNoteColor) return;
+        onDelete(note.id);
+      }, orbitMs + 600);
+
+      intelTimersRef.current.push(tExecute, tVanish, tDelete);
+    },
+    [clearIntelTimers, isTearing, note.id, onDelete, onUpdate]
+  );
+
+  // Cleanup kronometre, NoteIntelligence, and GIF timers on unmount
   useEffect(() => {
     return () => {
       if (kronoDebounceRef.current) {
         window.clearTimeout(kronoDebounceRef.current);
       }
+      clearIntelTimers();
       if (gifAbortRef.current) {
         gifAbortRef.current.abort();
       }
     };
-  }, []);
+  }, [clearIntelTimers]);
 
   // Synchronize initial content and auto-focus if newly created
   useEffect(() => {
     if (contentRef.current) {
-      if (contentRef.current.innerHTML !== note.content) {
-        contentRef.current.innerHTML = note.content;
+      const targetHtml = showcaseContent !== undefined ? showcaseContent : note.content;
+      if (contentRef.current.innerHTML !== targetHtml) {
+        contentRef.current.innerHTML = targetHtml;
       }
-      if (Date.now() - note.createdAt < 1500 && !note.content) {
+      if (showcaseContent === undefined && Date.now() - note.createdAt < 1500 && !note.content) {
         contentRef.current.focus();
       }
       const initialText = contentRef.current.innerText || contentRef.current.textContent || '';
       if (parseKronometreCommand(initialText).matched) {
         setIsKronometreCmdActive(true);
       }
-      if (Date.now() - note.createdAt < 1500 && initialText.trim()) {
+      if (showcaseContent === undefined && Date.now() - note.createdAt < 1500 && initialText.trim()) {
         syncKronometreCommand(initialText, true);
       }
       updateDynamicHeight();
     }
   }, []);
+
+  // Keep controlled showcase typing synchronized frame-by-frame
+  useEffect(() => {
+    if (showcaseContent === undefined || !contentRef.current) return;
+    if (contentRef.current.innerHTML !== showcaseContent) {
+      contentRef.current.innerHTML = showcaseContent;
+      updateDynamicHeight();
+    }
+  }, [showcaseContent, updateDynamicHeight]);
 
   // Update dynamic height whenever content, GIFs, or controls toggle
   useEffect(() => {
@@ -376,9 +512,9 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
       const dx = moveEvent.clientX - dragStartRef.current.mouseX;
       const dy = moveEvent.clientY - dragStartRef.current.mouseY;
 
-      const noteWidth = note.width || 270;
       const maxX = Math.max(0, window.innerWidth - noteWidth);
-      const maxY = Math.max(0, window.innerHeight - dynamicHeight);
+      const currentHeight = isMinimized ? 36 : dynamicHeight;
+      const maxY = Math.max(0, window.innerHeight - currentHeight);
 
       const nextX = Math.max(0, Math.min(maxX, dragStartRef.current.startX + dx));
       const nextY = Math.max(0, Math.min(maxY, dragStartRef.current.startY + dy));
@@ -410,6 +546,39 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
     }, 420);
   };
 
+  // Minimize / restore sticky note to compact header bar (macOS yellow button)
+  const handleToggleMinimize = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    playHoverClickSound(0.08);
+    setShowColorMenu(false);
+    setShowStickerPicker(false);
+    setShowGifPicker(false);
+    const nextMinimized = !isMinimized;
+    onUpdate(note.id, { isMinimized: nextMinimized });
+    if (!nextMinimized) {
+      window.requestAnimationFrame(() => updateDynamicHeight());
+    }
+  };
+
+  // Expand / restore sticky note width & restore if minimized (macOS green button)
+  const handleToggleExpand = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    playHoverClickSound(0.09);
+    if (isMinimized) {
+      onUpdate(note.id, { isMinimized: false });
+      window.requestAnimationFrame(() => updateDynamicHeight());
+      return;
+    }
+    const nextExpanded = !isExpanded;
+    const targetW = nextExpanded ? Math.max(note.width || 270, 355) : (note.width || 270);
+    const clampedX =
+      typeof window !== 'undefined'
+        ? Math.max(0, Math.min(Math.max(0, window.innerWidth - targetW - 8), note.x))
+        : note.x;
+    onUpdate(note.id, { isExpanded: nextExpanded, x: clampedX });
+    window.requestAnimationFrame(() => updateDynamicHeight());
+  };
+
   // Rich text formatting actions
   const applyFormat = (command: string) => {
     document.execCommand(command, false);
@@ -425,6 +594,48 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
       const plainText = contentRef.current.innerText || contentRef.current.textContent || '';
       syncKronometreCommand(plainText, false);
       updateDynamicHeight();
+
+      if (intelDebounceRef.current) {
+        window.clearTimeout(intelDebounceRef.current);
+        intelDebounceRef.current = null;
+      }
+
+      if (noteIntelPhaseRef.current === 'idle' && !isTearing && !endsWithIncompleteConnector(plainText)) {
+        const candidates = parseNoteIntelligenceCommands(plainText);
+        if (candidates.length > 0) {
+          intelDebounceRef.current = window.setTimeout(() => {
+            intelDebounceRef.current = null;
+            if (noteIntelPhaseRef.current !== 'idle' || !contentRef.current) return;
+            const latestText = contentRef.current.innerText || contentRef.current.textContent || '';
+            if (endsWithIncompleteConnector(latestText)) return;
+            const confirmed = parseNoteIntelligenceCommands(latestText);
+            if (confirmed.length > 0) {
+              triggerNoteIntelligence(confirmed);
+            }
+          }, 1250);
+        }
+      }
+    }
+  };
+
+  const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && noteIntelPhaseRef.current === 'idle' && contentRef.current) {
+      const plainText = contentRef.current.innerText || contentRef.current.textContent || '';
+      const trimmed = plainText.replace(/\u200B/g, '').trimStart();
+      if (/^\/counttotutorialvidkapakfoto(?:\s|$)/i.test(trimmed)) {
+        e.preventDefault();
+        syncKronometreCommand(plainText, true);
+        return;
+      }
+      const commands = parseNoteIntelligenceCommands(plainText);
+      if (commands.length > 0) {
+        e.preventDefault();
+        if (intelDebounceRef.current) {
+          window.clearTimeout(intelDebounceRef.current);
+          intelDebounceRef.current = null;
+        }
+        triggerNoteIntelligence(commands);
+      }
     }
   };
 
@@ -497,7 +708,6 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
 
   const handleAddGif = (gifItem: GifSearchResult) => {
     playHoverClickSound(0.08);
-    const noteWidth = note.width || 270;
     const defaultW = Math.min(124, Math.max(88, noteWidth - 40));
     const maxX = Math.max(12, noteWidth - defaultW - 12);
     const existingCount = (note.gifs || []).length;
@@ -542,7 +752,6 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
     const handlePointerMove = (moveEvt: PointerEvent) => {
       const dx = moveEvt.clientX - startMouseX;
       const dy = moveEvt.clientY - startMouseY;
-      const noteWidth = note.width || 270;
       const nextX = Math.max(6, Math.min(noteWidth - gif.width - 6, startGifX + dx));
       const nextY = Math.max(6, Math.min(Math.max(200, dynamicHeight - 72), startGifY + dy));
 
@@ -572,7 +781,6 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
 
     const startMouseX = e.clientX;
     const startWidth = gif.width;
-    const noteWidth = note.width || 270;
     const maxW = Math.max(72, noteWidth - gif.x - 10);
 
     const handlePointerMove = (moveEvt: PointerEvent) => {
@@ -600,7 +808,6 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
     playHoverClickSound(0.08);
 
     // Default placement in the upper-right or middle area of note
-    const noteWidth = note.width || 270;
     const maxX = Math.max(20, noteWidth - 65);
     const maxY = Math.max(30, dynamicHeight - 90);
 
@@ -640,7 +847,6 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
       const dx = moveEvt.clientX - startMouseX;
       const dy = moveEvt.clientY - startMouseY;
 
-      const noteWidth = note.width || 270;
       const nextX = Math.max(0, Math.min(noteWidth - 44, startStickerX + dx));
       const nextY = Math.max(0, Math.min(dynamicHeight - 56, startStickerY + dy));
 
@@ -666,12 +872,25 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
   const ripPathRight =
     'polygon(53% 0%, 100% 0%, 100% 100%, 48% 100%, 54% 82%, 46% 67%, 53% 52%, 47% 38%, 54% 24%, 48% 12%)';
 
+  const minimizedPreviewText =
+    (showcaseContent !== undefined ? showcaseContent : note.content)
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || 'Yapışkan Not';
+
   // Render note interior
   const renderNoteContent = (readOnly = false) => (
     <div className="flex flex-col h-full bg-[#1e1e24] text-neutral-100 select-text overflow-hidden rounded-xl shadow-2xl border border-white/10 transition-colors duration-300 relative">
       {/* Top Header Bar */}
       <div
-        className={`flex items-center justify-between px-2 select-none overflow-hidden transition-all duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          if (!readOnly) {
+            handleToggleMinimize(e);
+          }
+        }}
+        className={`flex items-center justify-between px-2 select-none overflow-hidden transition-all duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] shrink-0 ${
           isControlsHidden && !readOnly ? 'h-2 py-0' : 'h-9 py-1.5'
         }`}
         style={{
@@ -679,42 +898,114 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
           color: headerTextColor,
         }}
       >
-        {/* Plus Button */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onAddAnother(note.x + 24, note.y + 24);
-          }}
-          disabled={readOnly || isControlsHidden}
-          title="Yeni Not Ekle"
-          className={`p-1 rounded hover:bg-black/15 active:scale-95 transition-all duration-200 cursor-pointer flex items-center justify-center shrink-0 ${
+        {/* Left: macOS Traffic-Light Capsule (Close, Minimize, Expand) */}
+        <div
+          className={`inline-flex items-center gap-[5px] px-1.5 py-[4px] rounded-full bg-[#141418]/88 border border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.08)] backdrop-blur-xs shrink-0 group/traffic transition-all duration-200 ${
             isControlsHidden && !readOnly ? 'opacity-0 pointer-events-none scale-75' : 'opacity-100'
           }`}
         >
-          <Plus size={16} strokeWidth={2.5} />
-        </button>
+          {/* Red: Close & Tear */}
+          <button
+            type="button"
+            onClick={handleClose}
+            disabled={readOnly || isControlsHidden}
+            title="Notu Kapat ve Yırt"
+            className="w-[11px] h-[11px] rounded-full bg-[#ff5f57] hover:brightness-95 active:scale-90 transition-all cursor-pointer flex items-center justify-center relative shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.22)]"
+          >
+            <svg
+              viewBox="0 0 10 10"
+              className="w-[7px] h-[7px] text-[#520000] opacity-0 group-hover/traffic:opacity-100 transition-opacity duration-150"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+            >
+              <path d="M2.4 2.4L7.6 7.6M7.6 2.4L2.4 7.6" />
+            </svg>
+          </button>
 
-        {/* Header Drag Handle Area */}
+          {/* Yellow: Minimize / Restore */}
+          <button
+            type="button"
+            onClick={handleToggleMinimize}
+            disabled={readOnly || isControlsHidden}
+            title={isMinimized ? 'Notu Aç' : 'Notu Küçült'}
+            className="w-[11px] h-[11px] rounded-full bg-[#febc2e] hover:brightness-95 active:scale-90 transition-all cursor-pointer flex items-center justify-center relative shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.22)]"
+          >
+            <svg
+              viewBox="0 0 10 10"
+              className="w-[7px] h-[7px] text-[#5c3c00] opacity-0 group-hover/traffic:opacity-100 transition-opacity duration-150"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            >
+              <path d="M2.2 5H7.8" />
+            </svg>
+          </button>
+
+          {/* Green: Expand / Shrink Width */}
+          <button
+            type="button"
+            onClick={handleToggleExpand}
+            disabled={readOnly || isControlsHidden}
+            title={isMinimized ? 'Notu Geri Aç' : isExpanded ? 'Normal Boyut' : 'Notu Genişlet'}
+            className="w-[11px] h-[11px] rounded-full bg-[#28c840] hover:brightness-95 active:scale-90 transition-all cursor-pointer flex items-center justify-center relative shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.22)]"
+          >
+            <svg
+              viewBox="0 0 10 10"
+              className="w-[7px] h-[7px] text-[#004a0c] opacity-0 group-hover/traffic:opacity-100 transition-opacity duration-150"
+              fill="currentColor"
+            >
+              <path d="M2.3 5.2L2.3 2.3L5.2 2.3Z" />
+              <path d="M7.7 4.8L7.7 7.7L4.8 7.7Z" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Header Drag Handle Area (or minimized 1-line title preview) */}
         <div
-          className={`flex-1 h-6 mx-2 cursor-grab active:cursor-grabbing flex items-center justify-center transition-opacity duration-200 ${
+          className={`flex-1 h-6 mx-2 cursor-grab active:cursor-grabbing flex items-center justify-center min-w-0 transition-opacity duration-200 ${
             isControlsHidden && !readOnly ? 'opacity-0 pointer-events-none' : 'opacity-100'
           }`}
         >
-          <div className="w-8 h-1 rounded-full bg-black/20" />
+          {isMinimized ? (
+            <span className="text-[11px] font-semibold truncate max-w-full opacity-90 px-1">
+              {minimizedPreviewText}
+            </span>
+          ) : (
+            <div className="w-8 h-1 rounded-full bg-black/20" />
+          )}
         </div>
 
-        {/* Header Action Buttons (Color Menu & Close) */}
+        {/* Header Action Buttons (Add Note & Color Menu) */}
         <div
-          className={`flex items-center gap-1 shrink-0 transition-all duration-200 ${
+          className={`flex items-center gap-0.5 shrink-0 transition-all duration-200 ${
             isControlsHidden && !readOnly ? 'opacity-0 pointer-events-none scale-75' : 'opacity-100'
           }`}
         >
+          {/* Plus Button */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onAddAnother(note.x + 24, note.y + 24);
+            }}
+            disabled={readOnly || isControlsHidden}
+            title="Yeni Not Ekle"
+            className="p-1 rounded hover:bg-black/15 active:scale-95 transition-all cursor-pointer flex items-center justify-center"
+          >
+            <Plus size={15} strokeWidth={2.5} />
+          </button>
+
           {/* Options / Color Picker */}
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
+              if (isMinimized) {
+                onUpdate(note.id, { isMinimized: false });
+              }
               setShowColorMenu((prev) => !prev);
               setShowStickerPicker(false);
               setShowGifPicker(false);
@@ -723,31 +1014,25 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
             title="Not Rengi"
             className="p-1 rounded hover:bg-black/15 active:scale-95 transition-all cursor-pointer flex items-center justify-center relative"
           >
-            <MoreHorizontal size={16} strokeWidth={2.5} />
-          </button>
-
-          {/* Close Button with Paper Tear */}
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={readOnly || isControlsHidden}
-            title="Notu Kapat ve Yırt"
-            className="p-1 rounded hover:bg-black/20 hover:text-red-400 active:scale-90 transition-all cursor-pointer flex items-center justify-center"
-          >
-            <X size={16} strokeWidth={2.5} />
+            <MoreHorizontal size={15} strokeWidth={2.5} />
           </button>
         </div>
       </div>
 
       {/* Note Body: Editable text area + Placed Stickers Layer */}
-      <div className="relative flex-1 p-3.5 overflow-hidden text-[13.5px] leading-relaxed tracking-wide min-h-[140px] focus:outline-none transition-all duration-300">
+      <div
+        className={`relative flex-1 p-3.5 overflow-hidden text-[13.5px] leading-relaxed tracking-wide min-h-[140px] focus:outline-none transition-opacity duration-200 ${
+          isMinimized ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
+      >
         {/* Text Area */}
         <div className="relative z-10 w-full h-full overflow-y-auto pr-1">
           <div
             ref={contentRef}
-            contentEditable={!readOnly}
+            contentEditable={!readOnly && (showcaseIntelPhase ?? noteIntelPhase) === 'idle' && showcaseContent === undefined}
             suppressContentEditableWarning
             onInput={handleInput}
+            onKeyDown={handleEditorKeyDown}
             onFocus={() => {
               setIsEditorFocused(true);
               onBringToFront(note.id);
@@ -903,7 +1188,7 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
       {/* Bottom Text Formatting Toolbar */}
       <div
         className={`flex items-center justify-between px-2 bg-[#17171c] select-none text-neutral-400 overflow-hidden transition-all duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          isControlsHidden && !readOnly
+          (isControlsHidden || isMinimized) && !readOnly
             ? 'max-h-0 py-0 opacity-0 border-t-0 pointer-events-none'
             : 'max-h-12 py-1.5 opacity-100 border-t border-white/5 pointer-events-auto'
         }`}
@@ -1292,16 +1577,25 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
     </div>
   );
 
+  const effectiveIntelPhase = showcaseIntelPhase ?? noteIntelPhase;
+  const effectiveHeight = isMinimized ? 36 : dynamicHeight;
+  const svgW = noteWidth + 6;
+  const svgH = effectiveHeight + 6;
+  const lightUid = note.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const isLightActive = effectiveIntelPhase === 'orbiting' || effectiveIntelPhase === 'settling';
+
   return (
     <div
       className="absolute select-none sticky-note-window"
       style={{
         left: `${note.x}px`,
         top: `${note.y}px`,
-        width: `${note.width || 270}px`,
-        height: `${dynamicHeight}px`,
+        width: `${noteWidth}px`,
+        height: `${effectiveHeight}px`,
         zIndex: note.zIndex,
-        transition: isDragging ? 'none' : 'height 0.26s cubic-bezier(0.16, 1, 0.3, 1)',
+        transition: isDragging
+          ? 'none'
+          : 'height 0.28s cubic-bezier(0.16, 1, 0.3, 1), width 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
       }}
       onPointerDown={() => onBringToFront(note.id)}
       onMouseEnter={() => setIsHovered(true)}
@@ -1312,15 +1606,180 @@ export const StickyNoteItem: React.FC<StickyNoteItemProps> = ({
     >
       <AnimatePresence>
         {!isTearing ? (
-          /* Normal Note View with Drag Pointer Support */
+          /* Normal Note View with Drag Pointer Support & NoteIntelligence Rounded Corner Light */
           <motion.div
             initial={{ scale: 0.88, opacity: 0, y: -10 }}
-            animate={{ scale: 1, opacity: 1, y: 0 }}
+            animate={
+              effectiveIntelPhase === 'vanishing'
+                ? { scale: 0.93, opacity: 0, y: -8, filter: 'blur(4px)' }
+                : { scale: 1, opacity: 1, y: 0, filter: 'blur(0px)' }
+            }
             exit={{ scale: 0.9, opacity: 0 }}
-            transition={{ type: 'spring', damping: 22, stiffness: 280 }}
-            className="w-full h-full relative"
+            transition={
+              effectiveIntelPhase === 'vanishing'
+                ? { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
+                : { type: 'spring', damping: 22, stiffness: 280 }
+            }
+            className="w-full h-full relative rounded-xl"
+            style={{
+              boxShadow:
+                effectiveIntelPhase === 'orbiting'
+                  ? `0 0 28px -4px ${headerColor}66`
+                  : 'none',
+              transition: 'box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
             onPointerDown={handlePointerDown}
           >
+            {/* NoteIntelligence Rounded Corner Orbit Light */}
+            {isLightActive && (
+              <>
+                {/* Top-left corner radiant flare */}
+                <motion.div
+                  aria-hidden="true"
+                  initial={{ opacity: 0, scale: 0.5 }}
+                  animate={
+                    effectiveIntelPhase === 'orbiting'
+                      ? { opacity: [0.55, 0.95, 0.65], scale: [0.9, 1.12, 0.96] }
+                      : { opacity: 0, scale: 0.65 }
+                  }
+                  transition={
+                    effectiveIntelPhase === 'orbiting'
+                      ? { duration: 1.15, repeat: Infinity, ease: 'easeInOut' }
+                      : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
+                  }
+                  style={{
+                    background: `radial-gradient(circle, ${headerColor}cc 0%, ${headerColor}38 45%, transparent 72%)`,
+                  }}
+                  className="pointer-events-none absolute -top-4 -left-4 w-12 h-12 rounded-full z-50 blur-[3px]"
+                />
+
+                {/* Smooth Rounded Perimeter Light Track */}
+                <svg
+                  aria-hidden="true"
+                  viewBox={`0 0 ${svgW} ${svgH}`}
+                  className="pointer-events-none absolute -inset-[3px] w-[calc(100%+6px)] h-[calc(100%+6px)] z-50 overflow-visible"
+                >
+                  <defs>
+                    <filter id={`ni-glow-${lightUid}`} x="-35%" y="-35%" width="170%" height="170%">
+                      <feGaussianBlur stdDeviation="3.4" />
+                    </filter>
+                  </defs>
+
+                  {/* Soft outer theme-colored glow halo */}
+                  <motion.rect
+                    x="3"
+                    y="3"
+                    width={noteWidth}
+                    height={effectiveHeight}
+                    rx="13"
+                    ry="13"
+                    pathLength={100}
+                    fill="none"
+                    stroke={headerColor}
+                    strokeWidth={7}
+                    strokeLinecap="round"
+                    filter={`url(#ni-glow-${lightUid})`}
+                    initial={{ strokeDasharray: '6 94', strokeDashoffset: 0, strokeOpacity: 0.35 }}
+                    animate={
+                      effectiveIntelPhase === 'orbiting'
+                        ? {
+                            strokeDasharray: '28 72',
+                            strokeDashoffset: [0, -100],
+                            strokeOpacity: 0.92,
+                          }
+                        : {
+                            strokeDasharray: '0 100',
+                            strokeOpacity: 0,
+                          }
+                    }
+                    transition={
+                      effectiveIntelPhase === 'orbiting'
+                        ? {
+                            strokeDashoffset: { duration: 0.72, repeat: Infinity, ease: 'linear' },
+                            strokeDasharray: { duration: 0.24, ease: 'easeOut' },
+                            strokeOpacity: { duration: 0.2, ease: 'easeOut' },
+                          }
+                        : { duration: 0.3, ease: [0.22, 1, 0.36, 1] }
+                    }
+                  />
+
+                  {/* Crisp theme-colored orbiting beam */}
+                  <motion.rect
+                    x="3"
+                    y="3"
+                    width={noteWidth}
+                    height={effectiveHeight}
+                    rx="13"
+                    ry="13"
+                    pathLength={100}
+                    fill="none"
+                    stroke={headerColor}
+                    strokeWidth={3}
+                    strokeLinecap="round"
+                    initial={{ strokeDasharray: '6 94', strokeDashoffset: 0, strokeOpacity: 0.5 }}
+                    animate={
+                      effectiveIntelPhase === 'orbiting'
+                        ? {
+                            strokeDasharray: '26 74',
+                            strokeDashoffset: [0, -100],
+                            strokeOpacity: 1,
+                          }
+                        : {
+                            strokeDasharray: '0 100',
+                            strokeOpacity: 0,
+                          }
+                    }
+                    transition={
+                      effectiveIntelPhase === 'orbiting'
+                        ? {
+                            strokeDashoffset: { duration: 0.72, repeat: Infinity, ease: 'linear' },
+                            strokeDasharray: { duration: 0.24, ease: 'easeOut' },
+                            strokeOpacity: { duration: 0.18, ease: 'easeOut' },
+                          }
+                        : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
+                    }
+                  />
+
+                  {/* Luminous specular core filament */}
+                  <motion.rect
+                    x="3"
+                    y="3"
+                    width={noteWidth}
+                    height={effectiveHeight}
+                    rx="13"
+                    ry="13"
+                    pathLength={100}
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth={1.35}
+                    strokeLinecap="round"
+                    initial={{ strokeDasharray: '4 96', strokeDashoffset: -3, strokeOpacity: 0.45 }}
+                    animate={
+                      effectiveIntelPhase === 'orbiting'
+                        ? {
+                            strokeDasharray: '14 86',
+                            strokeDashoffset: [-3, -103],
+                            strokeOpacity: 0.9,
+                          }
+                        : {
+                            strokeDasharray: '0 100',
+                            strokeOpacity: 0,
+                          }
+                    }
+                    transition={
+                      effectiveIntelPhase === 'orbiting'
+                        ? {
+                            strokeDashoffset: { duration: 0.72, repeat: Infinity, ease: 'linear' },
+                            strokeDasharray: { duration: 0.24, ease: 'easeOut' },
+                            strokeOpacity: { duration: 0.18, ease: 'easeOut' },
+                          }
+                        : { duration: 0.25, ease: [0.22, 1, 0.36, 1] }
+                    }
+                  />
+                </svg>
+              </>
+            )}
+
             {renderNoteContent(false)}
           </motion.div>
         ) : (

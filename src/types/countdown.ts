@@ -1,12 +1,6 @@
 export type CountdownStyle = 'countTo' | 'flip' | 'orbital' | 'kinetic' | 'monolith';
 
 export type ThemeId = 
-  | 'minecraft'
-  | 'minecraftkarlisehir'
-  | 'huzurlukoy'
-  | 'peantus'
-  | 'kedi'
-  | 'yoasobi'
   | 'aurora' 
   | 'cyber' 
   | 'violet' 

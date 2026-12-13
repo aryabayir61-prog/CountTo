@@ -8,13 +8,15 @@ import { getRecommendedThemes, recordThemeSelection } from '../utils/themeRecomm
 interface RecommendedThemesSliderProps {
   currentTheme: ThemeId;
   onSelectTheme: (themeId: ThemeId) => void;
+  controlledActiveIndex?: number;
 }
 
 export const RecommendedThemesSlider: React.FC<RecommendedThemesSliderProps> = ({
   currentTheme,
   onSelectTheme,
+  controlledActiveIndex,
 }) => {
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [internalActiveIndex, setInternalActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -24,19 +26,23 @@ export const RecommendedThemesSlider: React.FC<RecommendedThemesSliderProps> = (
   }, [currentTheme]);
 
   const total = recommendedThemeIds.length;
+  const activeIndex =
+    controlledActiveIndex !== undefined
+      ? ((controlledActiveIndex % total) + total) % total
+      : internalActiveIndex;
 
-  // Auto-slide effect every 4 seconds
+  // Auto-slide effect every 4 seconds (disabled when externally controlled in keynote)
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || controlledActiveIndex !== undefined) return;
 
     timerRef.current = setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % total);
+      setInternalActiveIndex((prev) => (prev + 1) % total);
     }, 4000);
 
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isPaused, total]);
+  }, [isPaused, total, controlledActiveIndex]);
 
   const handleApplyTheme = (themeId: ThemeId) => {
     recordThemeSelection(themeId);
@@ -122,7 +128,7 @@ export const RecommendedThemesSlider: React.FC<RecommendedThemesSliderProps> = (
                 key={tid}
                 onClick={() => {
                   if (!isCenter) {
-                    setActiveIndex(idx);
+                    setInternalActiveIndex(idx);
                     playHoverClickSound();
                   } else {
                     handleApplyTheme(tid);
@@ -247,7 +253,7 @@ export const RecommendedThemesSlider: React.FC<RecommendedThemesSliderProps> = (
                         if (isCenter) {
                           handleApplyTheme(tid);
                         } else {
-                          setActiveIndex(idx);
+                          setInternalActiveIndex(idx);
                           playHoverClickSound();
                         }
                       }}

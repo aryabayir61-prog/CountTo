@@ -36,6 +36,11 @@ import {
 
 interface FloatingMusicWidgetProps {
   themePrimary: string;
+  showcaseOpen?: boolean;
+  showcaseMode?: boolean;
+  showcaseTrack?: SongTrack;
+  showcaseFullscreenHighlight?: boolean;
+  showcaseFullscreenPressed?: boolean;
 }
 
 function formatMinutes(seconds: number): string {
@@ -63,10 +68,15 @@ export function checkSchoolLocationDetected(): boolean {
 
 export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
   themePrimary,
+  showcaseOpen,
+  showcaseMode = false,
+  showcaseTrack,
+  showcaseFullscreenHighlight = false,
+  showcaseFullscreenPressed = false,
 }) => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [isSchoolBlocked, setIsSchoolBlocked] = useState<boolean>(() => {
-    return checkSchoolLocationDetected();
+    return showcaseMode ? false : checkSchoolLocationDetected();
   });
   const [detectedLocationName, setDetectedLocationName] = useState<string>('Okul / Kampüs Alanı');
   const [viewMode, setViewMode] = useState<'player' | 'search'>('player');
@@ -88,6 +98,7 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
 
   // Global 'G' Key Listener & 'Escape' for fullscreen exit
   useEffect(() => {
+    if (showcaseMode) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isFullscreen) {
         e.preventDefault();
@@ -119,7 +130,24 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isFullscreen]);
+  }, [isFullscreen, showcaseMode]);
+
+  useEffect(() => {
+    if (showcaseMode) return;
+    const onMusicFullscreen = (e: Event) => {
+      const detail = (e as CustomEvent<{ open: boolean }>).detail;
+      if (!detail) return;
+      if (detail.open) {
+        setIsFullscreen(true);
+        setIsOpen(false);
+      } else {
+        setIsFullscreen(false);
+        setHoveredTrack(null);
+      }
+    };
+    window.addEventListener('countto-music-fullscreen', onMusicFullscreen);
+    return () => window.removeEventListener('countto-music-fullscreen', onMusicFullscreen);
+  }, [showcaseMode]);
 
   const handleRecheckLocation = () => {
     if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
@@ -235,14 +263,17 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
     }
   };
 
+  const effectiveIsOpen = showcaseOpen !== undefined ? showcaseOpen : isOpen;
+  const effectiveSchoolBlocked = showcaseMode ? false : isSchoolBlocked;
+
   useEffect(() => {
-    if (isOpen && viewMode === 'player' && !isHovered && !isSchoolBlocked && !isFullscreen) {
+    if (!showcaseMode && effectiveIsOpen && viewMode === 'player' && !isHovered && !effectiveSchoolBlocked && !isFullscreen) {
       startAutoHideTimer();
     } else {
       clearTimer();
     }
     return () => clearTimer();
-  }, [isOpen, viewMode, isHovered, isSchoolBlocked, isFullscreen]);
+  }, [showcaseMode, effectiveIsOpen, viewMode, isHovered, effectiveSchoolBlocked, isFullscreen]);
 
   // Click outside listener
   useEffect(() => {
@@ -255,13 +286,13 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
         setIsOpen(false);
       }
     };
-    if (isOpen && !isFullscreen) {
+    if (!showcaseMode && effectiveIsOpen && !isFullscreen) {
       document.addEventListener('pointerdown', handleClickOutside);
     }
     return () => {
       document.removeEventListener('pointerdown', handleClickOutside);
     };
-  }, [isOpen, isFullscreen]);
+  }, [showcaseMode, effectiveIsOpen, isFullscreen]);
 
   // Live real-time search for official songs & covers from Apple Music CDN
   useEffect(() => {
@@ -415,7 +446,7 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
     } catch {}
   };
 
-  const activeTrack = currentTrack || PRESET_SONGS[0];
+  const activeTrack = showcaseTrack || currentTrack || PRESET_SONGS[0];
   const [extractedColors, setExtractedColors] = useState<[string, string] | null>(null);
 
   useEffect(() => {
@@ -431,10 +462,10 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
   }, [activeTrack?.id, activeTrack?.name, activeTrack?.albumCover]);
 
   useEffect(() => {
-    if (!isFullscreen && (!isOpen || viewMode === 'player')) {
+    if (!isFullscreen && (!effectiveIsOpen || viewMode === 'player')) {
       setHoveredTrack(null);
     }
-  }, [isOpen, viewMode, isFullscreen]);
+  }, [effectiveIsOpen, viewMode, isFullscreen]);
 
   const activeColors =
     ((viewMode === 'search' || isFullscreen) ? hoveredTrack?.colors : null) ||
@@ -443,14 +474,15 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
     ['#dc2626', '#e11d48'];
 
   useEffect(() => {
+    if (showcaseMode) return;
     musicPipService.updateState({
       track: activeTrack,
       colors: activeColors,
       isPlaying,
       duration,
-      isSchoolBlocked,
+      isSchoolBlocked: effectiveSchoolBlocked,
     });
-  }, [activeTrack, activeColors, isPlaying, duration, isSchoolBlocked]);
+  }, [showcaseMode, activeTrack, activeColors, isPlaying, duration, effectiveSchoolBlocked]);
 
   const fullscreenCrateTracks = useMemo(() => {
     const trimmed = searchQuery.trim();
@@ -581,7 +613,7 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
 
       {/* 2. Frosted Glass Music Pop-up */}
       <AnimatePresence>
-        {isOpen && (
+        {effectiveIsOpen && (
           <motion.div
             ref={cardRef}
             initial={{ opacity: 0, y: 16, scale: 0.9 }}
@@ -603,7 +635,7 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
             }}
             className="absolute bottom-11 right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 z-50 select-none origin-bottom"
           >
-            {isSchoolBlocked ? (
+            {effectiveSchoolBlocked ? (
               /* ================= PURE BLACK LOCATION SCHOOL RESTRICTION VIEW ================= */
               <motion.div
                 layout
@@ -748,6 +780,7 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
+                          id={showcaseMode ? 'showcase-music-fullscreen-btn' : undefined}
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
@@ -756,7 +789,13 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
                             setIsOpen(false);
                           }}
                           title="Tam Ekran Masaüstü Görünümü"
-                          className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 backdrop-blur-md text-white/80 hover:text-white transition-all active:scale-95 cursor-pointer shadow-sm"
+                          className={`p-1.5 rounded-full border backdrop-blur-md transition-all cursor-pointer shadow-sm ${
+                            showcaseFullscreenPressed
+                              ? 'bg-white/40 border-white text-white scale-90 ring-4 ring-white/45'
+                              : showcaseFullscreenHighlight
+                                ? 'bg-white/25 border-white/60 text-white scale-110 ring-2 ring-white/40 shadow-[0_0_16px_rgba(255,255,255,0.45)]'
+                                : 'bg-white/10 hover:bg-white/20 border-white/20 text-white/80 hover:text-white active:scale-95'
+                          }`}
                         >
                           <Maximize2 className="w-3.5 h-3.5" />
                         </button>
@@ -1152,8 +1191,9 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
       )}
     </AnimatePresence>
 
+    {!showcaseMode && (
     <FullscreenTurntableModal
-      isOpen={isFullscreen && !isSchoolBlocked}
+      isOpen={isFullscreen && !effectiveSchoolBlocked}
       onClose={() => {
         setIsFullscreen(false);
         setHoveredTrack(null);
@@ -1210,6 +1250,7 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
       isSearchingOnline={isSearchingOnline}
       onHoverTrack={setHoveredTrack}
     />
+    )}
     </div>
   );
 };

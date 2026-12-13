@@ -146,28 +146,29 @@ export const BackgroundWarmupEngine: React.FC<BackgroundWarmupEngineProps> = ({
       if (cancelled) return;
       setWarmingKronometre(false);
 
-      // 4. Preload & decode video theme thumbnails quietly in the background
+      // 4. Preload & decode video theme thumbnails quietly if any exist
       const videoThemes = Object.values(THEMES).filter((t) => Boolean(t.videoBackground));
-      for (const t of videoThemes) {
-        if (cancelled || !t.videoBackground) return;
-        await waitForIdleSlice();
-        if (cancelled) return;
-        const ok = await preloadImageUrl(t.videoBackground.thumbnailUrl);
-        if (!ok && !cancelled) {
-          await preloadImageUrl(t.videoBackground.thumbnailFallbackUrl);
+      if (videoThemes.length > 0) {
+        for (const t of videoThemes) {
+          if (cancelled || !t.videoBackground) return;
+          await waitForIdleSlice();
+          if (cancelled) return;
+          const ok = await preloadImageUrl(t.videoBackground.thumbnailUrl);
+          if (!ok && !cancelled) {
+            await preloadImageUrl(t.videoBackground.thumbnailFallbackUrl);
+          }
         }
-      }
 
-      // 5. Warm YouTube IFrame API script quietly so video themes boot instantaneously
-      if (!cancelled && typeof document !== 'undefined' && !document.getElementById('yt-iframe-api-script')) {
-        await waitForIdleSlice();
-        if (!cancelled && !document.getElementById('yt-iframe-api-script')) {
-          const tag = document.createElement('script');
-          tag.id = 'yt-iframe-api-script';
-          tag.src = 'https://www.youtube.com/iframe_api';
-          tag.async = true;
-          const firstScriptTag = document.getElementsByTagName('script')[0];
-          firstScriptTag?.parentNode?.insertBefore(tag, firstScriptTag);
+        if (!cancelled && typeof document !== 'undefined' && !document.getElementById('yt-iframe-api-script')) {
+          await waitForIdleSlice();
+          if (!cancelled && !document.getElementById('yt-iframe-api-script')) {
+            const tag = document.createElement('script');
+            tag.id = 'yt-iframe-api-script';
+            tag.src = 'https://www.youtube.com/iframe_api';
+            tag.async = true;
+            const firstScriptTag = document.getElementsByTagName('script')[0];
+            firstScriptTag?.parentNode?.insertBefore(tag, firstScriptTag);
+          }
         }
       }
 

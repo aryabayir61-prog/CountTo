@@ -8,6 +8,7 @@ interface KineticRollViewProps {
   showMilliseconds?: boolean;
   hideDays?: boolean;
   isVertical?: boolean;
+  disableLayoutAnimation?: boolean;
 }
 
 interface KineticDigitBoxProps {
@@ -18,7 +19,7 @@ interface KineticDigitBoxProps {
 
 const KineticDigitBox: React.FC<KineticDigitBoxProps> = ({ value, label, theme }) => {
   return (
-    <motion.div layout transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }} className="flex flex-col items-center">
+    <div className="flex flex-col items-center">
       {/* Sleek Frosted Glass Container */}
       <div 
         className="relative w-20 h-24 sm:w-28 sm:h-32 md:w-36 md:h-40 rounded-2xl overflow-hidden flex items-center justify-center border border-white/10 backdrop-blur-xl shadow-xl"
@@ -33,7 +34,7 @@ const KineticDigitBox: React.FC<KineticDigitBoxProps> = ({ value, label, theme }
 
         {/* Animated Rolling Number */}
         <div className="relative h-12 sm:h-16 md:h-20 flex items-center justify-center overflow-hidden w-full">
-          <AnimatePresence mode="popLayout" initial={false}>
+          <AnimatePresence mode="sync" initial={false}>
             <motion.span
               key={value}
               initial={{ y: 28, opacity: 0, scale: 0.92, filter: 'blur(4px)' }}
@@ -43,7 +44,7 @@ const KineticDigitBox: React.FC<KineticDigitBoxProps> = ({ value, label, theme }
                 duration: 0.28,
                 ease: [0.16, 1, 0.3, 1],
               }}
-              className={`font-mono-numbers text-4xl sm:text-5xl md:text-7xl font-bold tracking-tight select-none leading-none ${theme.numberColor}`}
+              className={`absolute inset-0 flex items-center justify-center font-mono-numbers text-4xl sm:text-5xl md:text-7xl font-bold tracking-tight select-none leading-none ${theme.numberColor}`}
             >
               {value}
             </motion.span>
@@ -63,7 +64,7 @@ const KineticDigitBox: React.FC<KineticDigitBoxProps> = ({ value, label, theme }
           {label}
         </span>
       </div>
-    </motion.div>
+    </div>
   );
 };
 
@@ -73,6 +74,7 @@ export const KineticRollView: React.FC<KineticRollViewProps> = ({
   showMilliseconds,
   hideDays = false,
   isVertical = false,
+  disableLayoutAnimation = false,
 }) => {
   const pad = (n: number) => String(n).padStart(2, '0');
   const padDays = (n: number) => (n > 99 ? String(n) : String(n).padStart(2, '0'));
@@ -85,9 +87,31 @@ export const KineticRollView: React.FC<KineticRollViewProps> = ({
     ...(showMilliseconds ? [{ key: 'ms', value: pad(time.milliseconds), label: 'SALİSE' }] : []),
   ];
 
-  const layoutClasses = `flex items-center justify-center transition-all duration-500 ${
+  const layoutClasses = `flex items-center justify-center ${
+    disableLayoutAnimation ? '' : 'transition-all duration-500 '
+  }${
     isVertical ? 'flex-col gap-3.5 sm:gap-5' : 'flex-row gap-2.5 sm:gap-4 md:gap-6 flex-wrap'
   }`;
+
+  if (disableLayoutAnimation) {
+    return (
+      <div className={layoutClasses}>
+        {units.map((unit, idx) => (
+          <React.Fragment key={unit.key}>
+            <div>
+              <KineticDigitBox value={unit.value} label={unit.label} theme={theme} />
+            </div>
+
+            {!isVertical && idx < units.length - 1 && (
+              <div className="text-2xl sm:text-4xl text-neutral-500 font-light select-none pb-7 sm:pb-9 opacity-80">
+                {unit.key === 'seconds' && showMilliseconds ? '.' : ':'}
+              </div>
+            )}
+          </React.Fragment>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <motion.div 

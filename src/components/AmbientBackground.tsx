@@ -4,17 +4,20 @@ import { ThemeConfig } from '../types/countdown';
 interface AmbientBackgroundProps {
   theme: ThemeConfig;
   isFullscreen?: boolean;
+  contained?: boolean;
 }
 
 export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({ 
   theme,
   isFullscreen = false,
+  contained = false,
 }) => {
   const videoConfig = theme.videoBackground;
   const videoId = videoConfig?.youtubeId ?? null;
   const startSeconds = videoConfig?.startSeconds ?? 0;
   const hasCornerWatermark = Boolean(videoConfig?.hasCornerWatermark);
   const hasVideo = Boolean(videoId);
+  const hasBackdropImage = Boolean(videoConfig?.thumbnailUrl || videoId);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ytContainerRef = useRef<HTMLDivElement | null>(null);
@@ -43,13 +46,19 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
     if (!ctx) return;
 
     let animationFrameId: number;
-    let width = (canvas.width = window.innerWidth);
-    let height = (canvas.height = window.innerHeight);
+    const getBoxSize = () => ({
+      w: contained ? canvas.parentElement?.clientWidth || 1280 : window.innerWidth,
+      h: contained ? canvas.parentElement?.clientHeight || 800 : window.innerHeight,
+    });
+    let { w: width, h: height } = getBoxSize();
+    canvas.width = width;
+    canvas.height = height;
 
     const handleResize = () => {
       if (!canvas) return;
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
+      const next = getBoxSize();
+      width = canvas.width = next.w;
+      height = canvas.height = next.h;
     };
 
     window.addEventListener('resize', handleResize);
@@ -109,11 +118,11 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       window.removeEventListener('resize', handleResize);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [theme.primary]);
+  }, [theme.primary, contained]);
 
   // YouTube Video Background for Video Themes (Zero YT UI/end-screens/spinners, Full HD quality, Smooth looping)
   useEffect(() => {
-    if (!videoId) {
+    if (!videoId || contained) {
       setIsVideoReady(false);
       return;
     }
@@ -635,11 +644,11 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
   }, []);
 
   return (
-    <div className="fixed inset-0 pointer-events-none overflow-hidden z-0 transition-opacity duration-1000 opacity-100">
-      {/* Base theme gradient (kept behind video as fallback) */}
+    <div className={`${contained ? 'absolute' : 'fixed'} inset-0 pointer-events-none overflow-hidden z-0 transition-opacity duration-1000 opacity-100`}>
+      {/* Base theme gradient (kept behind video/backdrop as fallback) */}
       <div
         className={`absolute inset-0 transition-all duration-1000 ${
-          hasVideo ? 'opacity-100' : 'opacity-90'
+          hasBackdropImage ? 'opacity-100' : 'opacity-90'
         }`}
         style={{
           background: theme.bgGradient,
@@ -647,7 +656,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       />
 
       {/* High-resolution theme artwork backdrop: replaces any loading skeleton, stall, or loop transition */}
-      {hasVideo && coverSrc && (
+      {hasBackdropImage && coverSrc && (
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <img
             src={coverSrc}
@@ -713,7 +722,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
           {/* CountTo Special Theme Badge positioned cleanly inside viewport corner */}
           {hasCornerWatermark && (
             <div
-              className={`fixed left-6 pointer-events-none flex items-center gap-2 px-3 py-1 rounded-full border border-white/15 bg-white/[0.07] backdrop-blur-xl shadow-sm transition-all duration-300 ${
+              className={`${contained ? 'absolute' : 'fixed'} left-6 pointer-events-none flex items-center gap-2 px-3 py-1 rounded-full border border-white/15 bg-white/[0.07] backdrop-blur-xl shadow-sm transition-all duration-300 ${
                 isFullscreen ? 'bottom-5' : 'bottom-[54px]'
               }`}
             >
@@ -746,21 +755,21 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
         className="absolute -top-[25vw] left-1/2 -translate-x-1/2 w-[75vw] h-[75vw] rounded-full blur-[140px] pointer-events-none transition-all duration-1000 ease-out"
         style={{ 
           backgroundColor: theme.primary,
-          opacity: hasVideo ? 0.1 : 0.22,
+          opacity: hasBackdropImage ? 0.1 : 0.22,
         }}
       />
       <div
         className="absolute -bottom-[20vw] right-[10vw] w-[55vw] h-[55vw] rounded-full blur-[120px] pointer-events-none transition-all duration-1000 ease-out"
         style={{ 
           backgroundColor: theme.secondary,
-          opacity: hasVideo ? 0.08 : 0.16,
+          opacity: hasBackdropImage ? 0.08 : 0.16,
         }}
       />
 
       {/* Micro-mesh Grid Pattern for subtle depth */}
       <div 
         className={`absolute inset-0 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:24px_24px] ${
-          hasVideo ? 'opacity-[0.015]' : 'opacity-[0.03]'
+          hasBackdropImage ? 'opacity-[0.015]' : 'opacity-[0.03]'
         }`} 
       />
 
@@ -768,7 +777,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       <canvas
         ref={canvasRef}
         className={`absolute inset-0 w-full h-full transition-opacity duration-700 ${
-          hasVideo ? 'opacity-45' : 'opacity-100'
+          hasBackdropImage ? 'opacity-45' : 'opacity-100'
         }`}
       />
     </div>

@@ -6,17 +6,21 @@ import { AnimatedWeatherIcon } from './AnimatedWeatherIcon';
 interface FullscreenWeatherToastProps {
   notification: RealWeatherNotification | null;
   onDismiss: () => void;
+  contained?: boolean;
+  disableDucking?: boolean;
 }
 
 export const FullscreenWeatherToast: React.FC<FullscreenWeatherToastProps> = ({
   notification,
   onDismiss,
+  contained = false,
+  disableDucking = false,
 }) => {
   // Smoothly duck background music/video audio when notification arrives, restore when it exits
   const isVisible = Boolean(notification);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || disableDucking) return;
     window.dispatchEvent(
       new CustomEvent('countto-notification-duck', {
         detail: { source: 'toast', active: isVisible },
@@ -43,7 +47,7 @@ export const FullscreenWeatherToast: React.FC<FullscreenWeatherToastProps> = ({
           exit={{ opacity: 0, x: 90, scale: 0.94, filter: 'blur(8px)' }}
           transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
           onClick={onDismiss}
-          className="fixed top-6 right-6 sm:top-8 sm:right-8 z-50 cursor-pointer select-none group"
+          className={`${contained ? 'absolute' : 'fixed'} top-6 right-6 sm:top-8 sm:right-8 z-50 cursor-pointer select-none group`}
         >
           {/* Header Text */}
           <p className="text-xs sm:text-sm font-medium text-white/90 drop-shadow-md mb-2 pl-1 tracking-tight">

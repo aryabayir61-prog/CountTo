@@ -29,7 +29,7 @@ const SingleDigitSlot: React.FC<SingleDigitSlotProps> = ({ digit, theme }) => {
         WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%)',
       }}
     >
-      <AnimatePresence mode="popLayout" initial={false}>
+      <AnimatePresence mode="sync" initial={false}>
         <motion.span
           key={digit}
           initial={{ y: '-90%', opacity: 0.1, filter: 'blur(2px)' }}

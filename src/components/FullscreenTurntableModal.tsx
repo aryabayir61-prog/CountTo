@@ -58,6 +58,13 @@ interface FullscreenTurntableModalProps {
   searchResults: SongTrack[];
   isSearchingOnline: boolean;
   onHoverTrack: (track: SongTrack | null) => void;
+  embedded?: boolean;
+  controlledView?: FullscreenView;
+  controlledCrateLayout?: CrateLayout;
+  controlledSingActive?: boolean;
+  controlledCrateIndex?: number;
+  controlledLyricsData?: LyricsResult | null;
+  controlledCoverPressed?: boolean;
 }
 
 function formatTime(seconds: number): string {
@@ -102,14 +109,26 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
   searchResults,
   isSearchingOnline,
   onHoverTrack,
+  embedded = false,
+  controlledView,
+  controlledCrateLayout,
+  controlledSingActive,
+  controlledCrateIndex,
+  controlledLyricsData,
+  controlledCoverPressed = false,
 }) => {
-  const [view, setView] = useState<FullscreenView>('turntable');
-  const [crateLayout, setCrateLayout] = useState<CrateLayout>('stack');
+  const [internalView, setView] = useState<FullscreenView>('turntable');
+  const [internalCrateLayout, setCrateLayout] = useState<CrateLayout>('stack');
   const [sleeveError, setSleeveError] = useState(false);
 
   // CountTo Music Sing (Automatic Lyrics + Real-Time Karaoke)
-  const [lyricsData, setLyricsData] = useState<LyricsResult | null>(null);
-  const [isSingActive, setIsSingActive] = useState<boolean>(false);
+  const [internalLyricsData, setLyricsData] = useState<LyricsResult | null>(null);
+  const [internalSingActive, setIsSingActive] = useState<boolean>(false);
+
+  const view = controlledView ?? internalView;
+  const crateLayout = controlledCrateLayout ?? internalCrateLayout;
+  const isSingActive = controlledSingActive ?? internalSingActive;
+  const lyricsData = controlledLyricsData !== undefined ? controlledLyricsData : internalLyricsData;
   const [singTime, setSingTime] = useState<number>(currentTime);
   const singTimeRef = useRef<number>(currentTime);
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
@@ -185,14 +204,14 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
   const lastVerifiedLyricsRef = useRef<{ trackId: string; dur: number } | null>(null);
 
   useEffect(() => {
-    if (!isOpen || !activeTrack?.name) return;
+    if (!isOpen || !activeTrack?.name || controlledLyricsData !== undefined) return;
 
     const last = lastVerifiedLyricsRef.current;
     if (
       last &&
       last.trackId === activeTrack.id &&
       Math.abs(last.dur - liveDurationBucket) <= 1 &&
-      lyricsData?.trackId === activeTrack.id
+      internalLyricsData?.trackId === activeTrack.id
     ) {
       return;
     }
@@ -295,17 +314,17 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
   );
   const showSingStage = view === 'turntable' && isSingActive && hasLyrics;
 
-  // Keep singTime synced immediately when paused, seeking, or switching tracks
+  // Keep singTime synced immediately when paused, seeking, switching tracks, or in embedded keynote mode
   useEffect(() => {
-    if (!isPlaying || !showSingStage) {
+    if (embedded || !isPlaying || !showSingStage) {
       singTimeRef.current = currentTime;
       setSingTime(currentTime);
     }
-  }, [currentTime, activeTrack.id, isPlaying, showSingStage]);
+  }, [embedded, currentTime, activeTrack.id, isPlaying, showSingStage]);
 
   // True 60fps direct hardware/player clock loop when Sing is playing (zero 500ms polling lag)
   useEffect(() => {
-    if (!isOpen || !showSingStage || !isPlaying) return;
+    if (embedded || !isOpen || !showSingStage || !isPlaying) return;
     let rafId = 0;
 
     const step = () => {
@@ -317,15 +336,16 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
 
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isOpen, showSingStage, isPlaying]);
+  }, [embedded, isOpen, showSingStage, isPlaying]);
 
   // Compensate YouTube iframe telemetry + perceptual visual latency only while audio is actively playing
   const effectiveSingTime = useMemo(() => {
+    if (embedded) return Math.max(currentTime, singTime);
     if (isPlaying && singTime > 0.08) {
       return singTime + 0.24;
     }
     return singTime;
-  }, [singTime, isPlaying]);
+  }, [embedded, currentTime, singTime, isPlaying]);
 
   const activeLyricIndex = useMemo(() => {
     if (!hasLyrics || !lyricsData) return -1;
@@ -358,13 +378,31 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
     }
     const el = lyricLineRefs.current[activeLyricIndex];
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (embedded && lyricsScrollRef.current) {
+        const container = lyricsScrollRef.current;
+        const containerRect = container.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        const scaleFactor =
+          containerRect.height > 0 ? container.clientHeight / containerRect.height : 1;
+        const relTop = (elRect.top - containerRect.top) * scaleFactor + container.scrollTop;
+        const elH = elRect.height * scaleFactor;
+        const targetTop = Math.max(0, relTop - container.clientHeight / 2 + elH / 2);
+        container.scrollTo({ top: targetTop, behavior: 'smooth' });
+      } else {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
     }
-  }, [showSingStage, activeLyricIndex]);
+  }, [showSingStage, activeLyricIndex, embedded]);
 
-  // Sync crate focal index to current active track ONLY when entering 3D view or when track list IDs genuinely change
+  // Sync crate focal index to controlled index or current active track
   useEffect(() => {
     if (view === 'crate3d') {
+      if (controlledCrateIndex !== undefined) {
+        const clamped = Math.max(0, Math.min(Math.max(0, uniqueCrateTracks.length - 1), controlledCrateIndex));
+        targetIndexRef.current = clamped;
+        setTargetIndex(clamped);
+        return;
+      }
       const idx = uniqueCrateTracks.findIndex(
         (t) =>
           t.id === activeTrack.id ||
@@ -380,7 +418,7 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
       setHoveredCrateId(null);
       onHoverTrack(null);
     }
-  }, [view, crateIdsKey]);
+  }, [view, crateIdsKey, controlledCrateIndex]);
 
   // Real belt-drive platter inertia animation loop
   useEffect(() => {
@@ -451,7 +489,7 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
 
   // Keyboard navigation in 3D view + Space play/pause in turntable view
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || embedded) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
@@ -485,7 +523,7 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, view, uniqueCrateTracks, onTogglePlayPause, onSelectTrack]);
+  }, [isOpen, embedded, view, uniqueCrateTracks, onTogglePlayPause, onSelectTrack]);
 
   if (typeof document === 'undefined') return null;
 
@@ -637,7 +675,7 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
     uniqueCrateTracks[Math.max(0, Math.min(uniqueCrateTracks.length - 1, Math.round(smoothIndex)))] ||
     activeTrack;
 
-  return createPortal(
+  const modalContent = (
     <AnimatePresence>
       {isOpen && (
         <motion.div
@@ -646,7 +684,7 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed inset-0 z-[120] bg-[#141417] text-white flex flex-col justify-between overflow-hidden select-none"
+          className={`${embedded ? 'absolute inset-0 z-30' : 'fixed inset-0 z-[120]'} bg-[#141417] text-white flex flex-col justify-between overflow-hidden select-none`}
         >
           {/* Matte Studio Turntable Surface & Restrained Album Tint */}
           <div
@@ -1337,6 +1375,7 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
 
                             return (
                               <div
+                                id={isCentered && embedded ? 'showcase-coverflow-centered' : undefined}
                                 key={track.id}
                                 onMouseEnter={() => {
                                   setHoveredCrateId(track.id);
@@ -1352,9 +1391,12 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
                                   width: `${coverSize}px`,
                                   height: `${coverSize}px`,
                                   transformStyle: 'preserve-3d',
-                                  transform: `translate3d(${translateX}px, 0px, ${translateZ}px) rotateY(${rotateY}deg)`,
+                                  transform: `translate3d(${translateX}px, 0px, ${translateZ}px) rotateY(${rotateY}deg) scale(${
+                                    isCentered && controlledCoverPressed ? 0.94 : 1
+                                  })`,
                                   zIndex: Math.round(300 - absOffset * 24),
                                   opacity: edgeFadeOpacity,
+                                  transition: controlledCoverPressed ? 'transform 140ms ease-out' : undefined,
                                 }}
                                 className="absolute cursor-pointer will-change-transform"
                               >
@@ -1363,9 +1405,11 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
                                   className="relative w-full h-full rounded-[8px] sm:rounded-[10px] overflow-hidden border border-white/15 bg-neutral-950"
                                   style={{
                                     background: fallbackGradient,
-                                    boxShadow: isCentered
-                                      ? '0 26px 64px rgba(0,0,0,0.92), 0 0 0 1px rgba(255,255,255,0.12)'
-                                      : '0 18px 42px rgba(0,0,0,0.85)',
+                                    boxShadow: isCentered && controlledCoverPressed
+                                      ? '0 26px 64px rgba(0,0,0,0.92), 0 0 0 3px rgba(255,255,255,0.55)'
+                                      : isCentered
+                                        ? '0 26px 64px rgba(0,0,0,0.92), 0 0 0 1px rgba(255,255,255,0.12)'
+                                        : '0 18px 42px rgba(0,0,0,0.85)',
                                   }}
                                 >
                                   <img
@@ -1708,7 +1752,8 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
           </div>
         </motion.div>
       )}
-    </AnimatePresence>,
-    document.body
+    </AnimatePresence>
   );
+
+  return embedded ? modalContent : createPortal(modalContent, document.body);
 };

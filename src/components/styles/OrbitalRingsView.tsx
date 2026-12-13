@@ -8,6 +8,7 @@ interface OrbitalRingsViewProps {
   showMilliseconds?: boolean;
   hideDays?: boolean;
   isVertical?: boolean;
+  disableLayoutAnimation?: boolean;
 }
 
 interface CircularProgressProps {
@@ -100,6 +101,7 @@ export const OrbitalRingsView: React.FC<OrbitalRingsViewProps> = ({
   showMilliseconds,
   hideDays = false,
   isVertical = false,
+  disableLayoutAnimation = false,
 }) => {
   const pad = (n: number) => String(n).padStart(2, '0');
   const padDays = (n: number) => (n > 99 ? String(n) : String(n).padStart(2, '0'));
@@ -115,9 +117,29 @@ export const OrbitalRingsView: React.FC<OrbitalRingsViewProps> = ({
     ...(showMilliseconds ? [{ key: 'ms', value: time.milliseconds, max: 100, label: 'SALİSE', displayValue: pad(time.milliseconds) }] : []),
   ];
 
-  const layoutClasses = `flex items-center justify-center transition-all duration-500 ${
+  const layoutClasses = `flex items-center justify-center ${
+    disableLayoutAnimation ? '' : 'transition-all duration-500 '
+  }${
     isVertical ? 'flex-col gap-4 sm:gap-6' : 'flex-row gap-3 sm:gap-6 md:gap-8 flex-wrap'
   }`;
+
+  if (disableLayoutAnimation) {
+    return (
+      <div className={layoutClasses}>
+        {rings.map((ring) => (
+          <div key={ring.key}>
+            <CircularProgress
+              value={ring.value}
+              max={ring.max}
+              label={ring.label}
+              displayValue={ring.displayValue}
+              theme={theme}
+            />
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <motion.div 

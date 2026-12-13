@@ -13,7 +13,6 @@ import {
   stopAmbientMusic,
   playWeatherNotificationSound,
   playWeatherExitSound,
-  playThemeUrgencyPromoSound,
   playHourlyChimeSound,
   playArcadeExplosionSound
 } from './utils/audio';
@@ -29,10 +28,10 @@ import { TheBestExperienceView } from './components/TheBestExperienceView';
 import { WeatherDevBlogView } from './components/WeatherDevBlogView';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { FullscreenWeatherToast } from './components/FullscreenWeatherToast';
-import { FullscreenThemePromoToast } from './components/FullscreenThemePromoToast';
 import { StickyNotesLayer } from './components/StickyNotesLayer';
 import { IntroducingCountToView } from './components/IntroducingCountToView';
 import { ArcadeEasterEggModal } from './components/ArcadeEasterEggModal';
+import { TutorialThumbnailModal } from './components/TutorialThumbnailModal';
 import { NewYearSnowOverlay } from './components/NewYearSnowOverlay';
 import { BackgroundWarmupEngine } from './components/BackgroundWarmupEngine';
 import { getRealUserCoordinates, fetchRealWeather, RealWeatherNotification } from './utils/weatherService';
@@ -43,6 +42,9 @@ import {
   MULTITASKING_VIEW_ORDER,
   MultitaskingView,
 } from './hooks/useMultitaskingSwipe';
+import { NoteIntelligenceCommand, foldTurkish } from './utils/noteIntelligence';
+import { extractAlbumColors } from './utils/colorExtractor';
+import { SongTrack } from './utils/trackConstants';
 
 const STORAGE_KEY = 'contto_saved_events_v1';
 const SOUND_KEY = 'contto_sound_enabled';
@@ -116,13 +118,15 @@ export default function App() {
       const urlTitle = params.get('title');
       const urlTarget = params.get('target');
       if (urlTitle && urlTarget) {
+        const rawTheme = params.get('theme') as ThemeId | null;
+        const safeTheme: ThemeId = rawTheme && rawTheme in THEMES ? rawTheme : 'aurora';
         const sharedEvent: CountdownEvent = {
           id: `shared-${Date.now()}`,
           title: urlTitle,
           targetDate: urlTarget,
           createdAt: new Date().toISOString(),
           style: (params.get('style') as CountdownStyle) || 'countTo',
-          theme: (params.get('theme') as ThemeId) || 'aurora',
+          theme: safeTheme,
           notes: params.get('notes') || undefined,
           category: 'genel',
           showMilliseconds: false,
@@ -136,9 +140,15 @@ export default function App() {
         if (stored) {
           const parsed = JSON.parse(stored) as CountdownEvent[];
           if (Array.isArray(parsed) && parsed.length > 0) {
-            let loaded: CountdownEvent[] = parsed.map((e) => 
-              e.id === 'preset-new-year' && e.style === 'flip' ? { ...e, style: 'countTo' as const } : e
-            );
+            let loaded: CountdownEvent[] = parsed.map((e) => {
+              const sanitizedStyle =
+                e.id === 'preset-new-year' && e.style === 'flip'
+                  ? ('countTo' as const)
+                  : e.style;
+              const sanitizedTheme: ThemeId =
+                e.theme && e.theme in THEMES ? e.theme : 'aurora';
+              return { ...e, style: sanitizedStyle, theme: sanitizedTheme };
+            });
             if (!loaded.some((e) => e.id === 'preset-current-time')) {
               const currentTimePreset = getDefaultPresets().find((p) => p.id === 'preset-current-time');
               if (currentTimePreset) {
@@ -177,7 +187,6 @@ export default function App() {
   const [sharingEvent, setSharingEvent] = useState<CountdownEvent | null>(null);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
   const [weatherNotification, setWeatherNotification] = useState<RealWeatherNotification | null>(null);
-  const [isThemePromoOpen, setIsThemePromoOpen] = useState<boolean>(false);
   const lastWeatherShowRef = useRef<number>(0);
   const [isVertical, setIsVertical] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -188,6 +197,7 @@ export default function App() {
   const [isFocusMode, setIsFocusMode] = useState<boolean>(false);
   const [logoBurstOrigin, setLogoBurstOrigin] = useState<{ x: number; y: number } | null>(null);
   const [isArcadeOpen, setIsArcadeOpen] = useState<boolean>(false);
+  const [isTutorialThumbOpen, setIsTutorialThumbOpen] = useState<boolean>(false);
   const arcadeBurstTimerRef = useRef<number | null>(null);
 
   const navigateToView = useCallback(
@@ -211,6 +221,7 @@ export default function App() {
       Boolean(sharingEvent) ||
       isShortcutsOpen ||
       isArcadeOpen ||
+      isTutorialThumbOpen ||
       isIntroducingOpen,
     onNavigateView: (nextView, direction) => {
       navigateToView(nextView, direction);
@@ -307,6 +318,19 @@ export default function App() {
     window.addEventListener('countto-kronometre-command', onKronometreCommand);
     return () => window.removeEventListener('countto-kronometre-command', onKronometreCommand);
   }, [events]);
+
+  // Listen to hidden /counttotutorialvidkapakfoto sticky note command
+  useEffect(() => {
+    const onTutorialThumbCommand = (e: Event) => {
+      const detail = (e as CustomEvent<{ action?: string }>).detail;
+      if (!detail || detail.action === 'open') {
+        setIsTutorialThumbOpen(true);
+      }
+    };
+    window.addEventListener('countto-tutorial-thumbnail-command', onTutorialThumbCommand);
+    return () =>
+      window.removeEventListener('countto-tutorial-thumbnail-command', onTutorialThumbCommand);
+  }, []);
 
   // Request real location permission on application startup
   useEffect(() => {
@@ -433,10 +457,9 @@ export default function App() {
     };
 
     if (isFullscreen) {
-      // Stagger initial weather alert after the limited-time themes promo banner completes
       const initialTimer = setTimeout(() => {
         checkWeatherAlerts(true);
-      }, 13500);
+      }, 3200);
 
       // Periodically check every 2.5 minutes in real-time
       const monitorInterval = setInterval(() => {
@@ -452,23 +475,6 @@ export default function App() {
       setWeatherNotification(null);
     }
   }, [isFullscreen, activeEvent.theme, soundEnabled]);
-
-  // Show wide limited-time themes slideshow notification a few seconds after entering fullscreen
-  useEffect(() => {
-    if (!isFullscreen) {
-      setIsThemePromoOpen(false);
-      return;
-    }
-
-    const promoTimer = window.setTimeout(() => {
-      setIsThemePromoOpen(true);
-      playThemeUrgencyPromoSound();
-    }, 3200);
-
-    return () => {
-      window.clearTimeout(promoTimer);
-    };
-  }, [isFullscreen]);
 
   // Real-time ticker effect
   useEffect(() => {
@@ -621,6 +627,301 @@ export default function App() {
       playCelebrationChime(0.25);
     }
   };
+
+  // NoteIntelligence By CountTo: execute deterministic single or chained sticky-note commands without extra UI
+  const noteIntelHandlerRef = useRef<(commands: NoteIntelligenceCommand[]) => void>(() => {});
+  noteIntelHandlerRef.current = (commands: NoteIntelligenceCommand[]) => {
+    let targetEventId = activeEvent.id;
+    let currentThemeForTarget = activeEvent.theme;
+    const soundTurnedOffInBatch = commands.some(
+      (c) => c.type === 'sound' && c.enabled === false
+    );
+    const playsMusicInBatch = commands.some(
+      (c) =>
+        c.type === 'music' &&
+        (c.operation === 'play_track' || c.operation === 'play_query' || c.operation === 'resume')
+    );
+    const suppressExtraChime = soundTurnedOffInBatch || playsMusicInBatch;
+
+    for (const cmd of commands) {
+      switch (cmd.type) {
+        case 'kronometre': {
+          if (cmd.stop) {
+            setKronometreSignal((prev) => ({ ...prev, active: false, noteId: null }));
+            break;
+          }
+          navigateToView('display');
+          if (events.some((ev) => ev.id === 'preset-current-time')) {
+            setActiveEventId('preset-current-time');
+            targetEventId = 'preset-current-time';
+          }
+          setKronometreSignal((prev) => ({
+            active: true,
+            noteId: 'note-intelligence',
+            presetMs: Math.max(0, cmd.presetMs || 0),
+            label: cmd.label,
+            nonce: prev.nonce + 1,
+          }));
+          break;
+        }
+
+        case 'theme': {
+          const themeKeys = Object.keys(THEMES) as ThemeId[];
+          if (themeKeys.length === 0) break;
+          let nextThemeId: ThemeId = currentThemeForTarget;
+          if (cmd.themeId && THEMES[cmd.themeId]) {
+            nextThemeId = cmd.themeId;
+          } else if (cmd.direction === 'next') {
+            const idx = themeKeys.indexOf(currentThemeForTarget);
+            nextThemeId = themeKeys[(idx + 1) % themeKeys.length];
+          } else if (cmd.direction === 'prev') {
+            const idx = themeKeys.indexOf(currentThemeForTarget);
+            nextThemeId = themeKeys[(idx - 1 + themeKeys.length) % themeKeys.length];
+          } else if (cmd.direction === 'random') {
+            const pool = themeKeys.filter((k) => k !== currentThemeForTarget);
+            nextThemeId = pool[Math.floor(Math.random() * pool.length)] || themeKeys[0];
+          }
+          currentThemeForTarget = nextThemeId;
+          const applyingEventId = targetEventId;
+          setEvents((prev) =>
+            prev.map((e) => (e.id === applyingEventId ? { ...e, theme: nextThemeId } : e))
+          );
+          if (!suppressExtraChime && !THEMES[nextThemeId]?.videoBackground) {
+            playThemeSound(nextThemeId);
+          }
+          break;
+        }
+
+        case 'create_event': {
+          const chosenTheme =
+            cmd.themeId && THEMES[cmd.themeId] ? cmd.themeId : currentThemeForTarget || 'aurora';
+          const newEvent: CountdownEvent = {
+            id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+            title: cmd.title || 'Yeni Etkinlik',
+            targetDate: cmd.targetDate,
+            createdAt: new Date().toISOString(),
+            style: cmd.style || activeEvent.style || 'countTo',
+            theme: chosenTheme,
+            category: 'genel',
+            showMilliseconds: false,
+          };
+          targetEventId = newEvent.id;
+          currentThemeForTarget = chosenTheme;
+          setEvents((prev) => [newEvent, ...prev]);
+          setActiveEventId(newEvent.id);
+          navigateToView('display');
+          if (!suppressExtraChime) {
+            if (cmd.themeId && THEMES[cmd.themeId]) {
+              playThemeSound(cmd.themeId);
+            } else {
+              playHoverClickSound(0.09);
+            }
+          }
+          break;
+        }
+
+        case 'select_event': {
+          const q = foldTurkish(cmd.query).trim();
+          if (!q) break;
+          const found = events.find((ev) => foldTurkish(ev.title).includes(q));
+          if (found) {
+            targetEventId = found.id;
+            currentThemeForTarget = found.theme;
+            setActiveEventId(found.id);
+            navigateToView('display');
+            if (!suppressExtraChime) playHoverClickSound(0.09);
+          }
+          break;
+        }
+
+        case 'rename_event': {
+          if (!cmd.title) break;
+          const applyingEventId = targetEventId;
+          setEvents((prev) =>
+            prev.map((ev) => (ev.id === applyingEventId ? { ...ev, title: cmd.title } : ev))
+          );
+          break;
+        }
+
+        case 'delete_active_event': {
+          handleDeleteEvent(targetEventId);
+          break;
+        }
+
+        case 'style': {
+          navigateToView('display');
+          const applyingEventId = targetEventId;
+          setEvents((prev) =>
+            prev.map((e) => (e.id === applyingEventId ? { ...e, style: cmd.style } : e))
+          );
+          if (!suppressExtraChime) playHoverClickSound(0.09);
+          break;
+        }
+
+        case 'navigate': {
+          navigateToView(cmd.view);
+          if (!suppressExtraChime) playHoverClickSound(0.08);
+          break;
+        }
+
+        case 'fullscreen': {
+          if (cmd.enabled === 'toggle') {
+            handleToggleFullscreen();
+          } else if (cmd.enabled) {
+            if (!document.fullscreenElement) {
+              document.documentElement.requestFullscreen().catch(() => {});
+            }
+          } else if (document.fullscreenElement) {
+            document.exitFullscreen().catch(() => {});
+          }
+          break;
+        }
+
+        case 'sound': {
+          if (cmd.enabled === 'toggle') {
+            handleToggleSound();
+          } else {
+            setSoundEnabled(cmd.enabled);
+            if (cmd.enabled && !playsMusicInBatch) playTickSound(0.08);
+          }
+          break;
+        }
+
+        case 'milliseconds': {
+          const applyingEventId = targetEventId;
+          setEvents((prev) =>
+            prev.map((ev) =>
+              ev.id === applyingEventId
+                ? {
+                    ...ev,
+                    showMilliseconds:
+                      cmd.enabled === 'toggle' ? !ev.showMilliseconds : cmd.enabled,
+                  }
+                : ev
+            )
+          );
+          break;
+        }
+
+        case 'orientation': {
+          setIsVertical((prev) => {
+            const next = cmd.vertical === 'toggle' ? !prev : cmd.vertical;
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('countto_orientation_vertical', String(next));
+            }
+            return next;
+          });
+          if (!suppressExtraChime) playHoverClickSound(0.09);
+          break;
+        }
+
+        case 'ambient_music': {
+          setAmbientEnabled((prev) => (cmd.enabled === 'toggle' ? !prev : cmd.enabled));
+          break;
+        }
+
+        case 'music': {
+          if (cmd.operation === 'play_track' && cmd.track) {
+            musicPipService.notifyUserPlaybackGesture();
+            musicAudioEngine.play(cmd.track);
+          } else if (cmd.operation === 'play_query' && cmd.query) {
+            const q = cmd.query;
+            musicPipService.notifyUserPlaybackGesture();
+            fetch(
+              `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=1&country=tr`
+            )
+              .then((res) => res.json())
+              .then(async (data) => {
+                const r = data?.results?.[0];
+                if (!r) return;
+                const cover = (r.artworkUrl100 || '').replace('100x100bb', '600x600bb');
+                const extracted = await extractAlbumColors(cover, r.trackName);
+                const onlineTrack: SongTrack = {
+                  id: `online-${r.trackId}`,
+                  name: r.trackName,
+                  artist: r.artistName,
+                  albumCover: cover,
+                  colors: extracted,
+                  youtubeId: '',
+                  audioUrl: r.previewUrl || '',
+                  durationSec: Math.floor((r.trackTimeMillis || 180000) / 1000),
+                };
+                musicAudioEngine.play(onlineTrack);
+              })
+              .catch(() => {});
+          } else if (cmd.operation === 'pause') {
+            musicAudioEngine.pause();
+          } else if (cmd.operation === 'resume') {
+            musicPipService.notifyUserPlaybackGesture();
+            musicAudioEngine.resume();
+          } else if (cmd.operation === 'next') {
+            musicPipService.notifyUserPlaybackGesture();
+            musicAudioEngine.next();
+          } else if (cmd.operation === 'previous') {
+            musicPipService.notifyUserPlaybackGesture();
+            musicAudioEngine.previous();
+          } else if (cmd.operation === 'shuffle') {
+            musicAudioEngine.toggleShuffle();
+          } else if (cmd.operation === 'repeat') {
+            musicAudioEngine.toggleRepeat();
+          } else if (cmd.operation === 'mute') {
+            musicAudioEngine.setMuted(Boolean(cmd.muted));
+          } else if (cmd.operation === 'seek') {
+            musicAudioEngine.seek(cmd.seconds || 0);
+          } else if (cmd.operation === 'fullscreen') {
+            window.dispatchEvent(
+              new CustomEvent('countto-music-fullscreen', {
+                detail: { open: Boolean(cmd.enabled) },
+              })
+            );
+          }
+          break;
+        }
+
+        case 'celebrate': {
+          handleCelebrateAgain();
+          break;
+        }
+
+        case 'introduce': {
+          setIsIntroducingOpen(true);
+          break;
+        }
+
+        case 'open_create_modal': {
+          setEditingEvent(null);
+          setIsModalOpen(true);
+          break;
+        }
+
+        case 'open_shortcuts': {
+          setIsShortcutsOpen(true);
+          break;
+        }
+      }
+    }
+  };
+
+  useEffect(() => {
+    const onSingle = (e: Event) => {
+      const detail = (e as CustomEvent<NoteIntelligenceCommand>).detail;
+      if (detail) {
+        noteIntelHandlerRef.current([detail]);
+      }
+    };
+    const onBatch = (e: Event) => {
+      const detail = (e as CustomEvent<NoteIntelligenceCommand[]>).detail;
+      if (Array.isArray(detail) && detail.length > 0) {
+        noteIntelHandlerRef.current(detail);
+      }
+    };
+    window.addEventListener('countto-note-intelligence', onSingle);
+    window.addEventListener('countto-note-intelligence-batch', onBatch);
+    return () => {
+      window.removeEventListener('countto-note-intelligence', onSingle);
+      window.removeEventListener('countto-note-intelligence-batch', onBatch);
+    };
+  }, []);
 
 
   // Global Keyboard Shortcuts Listener
@@ -1041,13 +1342,6 @@ export default function App() {
         onDismiss={handleDismissWeather}
       />
 
-      {/* Wide Limited-Time Themes Slideshow Notification in Fullscreen */}
-      <FullscreenThemePromoToast
-        isOpen={isFullscreen && isThemePromoOpen}
-        onSelectTheme={handleSelectTheme}
-        onClose={() => setIsThemePromoOpen(false)}
-      />
-
       {/* Sticky Notes Layer */}
       {(introStage === 'controls' || introStage === 'ready') && (
         <StickyNotesLayer
@@ -1104,6 +1398,13 @@ export default function App() {
       <ArcadeEasterEggModal
         isOpen={isArcadeOpen}
         onClose={() => setIsArcadeOpen(false)}
+        theme={currentTheme}
+      />
+
+      {/* YouTube Tutorial Thumbnail Studio Modal (/counttotutorialvidkapakfoto) */}
+      <TutorialThumbnailModal
+        isOpen={isTutorialThumbOpen}
+        onClose={() => setIsTutorialThumbOpen(false)}
         theme={currentTheme}
       />
 

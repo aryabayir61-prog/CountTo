@@ -23,6 +23,7 @@ import { KineticRollView } from './styles/KineticRollView';
 import { MonolithView } from './styles/MonolithView';
 import { CountToRollView } from './styles/CountToRollView';
 import { FloatingMusicWidget } from './FloatingMusicWidget';
+import { SongTrack } from '../utils/trackConstants';
 import { KronometreControls, KronometreDirection, KronometreLap } from './KronometreControls';
 import { KronometreAlarmPlayer } from './KronometreAlarmPlayer';
 import { formatLocaleDate, getTurkeyTime, TurkeyCurrentTime } from '../utils/time';
@@ -58,6 +59,11 @@ interface CountdownDisplayProps {
   };
   onExitKronometre?: () => void;
   introStage?: 'clock' | 'controls' | 'ready';
+  showcaseMusicOpen?: boolean;
+  showcaseMusicTrack?: SongTrack;
+  showcaseMusicFullscreenHighlight?: boolean;
+  showcaseMusicFullscreenPressed?: boolean;
+  disableFullscreenListeners?: boolean;
 }
 
 export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
@@ -83,6 +89,11 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
   kronometreSignal,
   onExitKronometre,
   introStage = 'ready',
+  showcaseMusicOpen,
+  showcaseMusicTrack,
+  showcaseMusicFullscreenHighlight = false,
+  showcaseMusicFullscreenPressed = false,
+  disableFullscreenListeners = false,
 }) => {
   const styles: { id: CountdownStyle; name: string }[] = [
     { id: 'countTo', name: 'CountTo (Aşağı Kayma)' },
@@ -97,7 +108,9 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
   const playControlsCascade = hadClockIntroRef.current && introStage === 'controls';
 
   // Fullscreen dynamic auto-hide controls state
-  const [controlsVisible, setControlsVisible] = useState<boolean>(true);
+  const [controlsVisible, setControlsVisible] = useState<boolean>(
+    () => !(isFullscreen && disableFullscreenListeners)
+  );
   const [showHint, setShowHint] = useState<boolean>(false);
   const hideTimerRef = useRef<NodeJS.Timeout | null>(null);
   const hintTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -106,8 +119,9 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
     onFocusModeChange?.(isFullscreen && !controlsVisible);
   }, [isFullscreen, controlsVisible, onFocusModeChange]);
 
-  // Real-time Turkey Time ticker for finished/no-countdown state
-  const isFinished = !event || time.isPast;
+  // Real-time Turkey Time ticker for finished/no-countdown state & Şu Anki Saat
+  const isClockEvent = event?.id === 'preset-current-time';
+  const isFinished = !event || isClockEvent || time.isPast;
   const [trTime, setTrTime] = useState<TurkeyCurrentTime>(getTurkeyTime());
 
   // Secret /kronometre state (activated seamlessly from Sticky Notes)
@@ -423,8 +437,8 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
 
   // Global window-level listener: works anywhere on the screen, across all pixels & devices
   useEffect(() => {
-    if (!isFullscreen) {
-      setControlsVisible(true);
+    if (!isFullscreen || disableFullscreenListeners) {
+      setControlsVisible(!(isFullscreen && disableFullscreenListeners));
       setShowHint(false);
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
       if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
@@ -456,7 +470,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
       window.removeEventListener('mousedown', onActivity);
       window.removeEventListener('keydown', onActivity);
     };
-  }, [isFullscreen, handleUserActivity]);
+  }, [isFullscreen, disableFullscreenListeners, handleUserActivity]);
 
   // Pre-render & buffer the YouTube alarm sound in the background once <= 1 minute remains (or timer <= 1 min)
   const shouldPreloadAlarm =
@@ -468,12 +482,18 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
 
   return (
     <div 
-      className={`relative w-full max-w-5xl mx-auto flex flex-col items-center justify-center transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-        isFullscreen 
-          ? controlsVisible 
-            ? 'py-4 min-h-screen justify-center cursor-default' 
-            : 'py-4 min-h-screen justify-center cursor-none' 
-          : 'py-8'
+      className={`relative w-full max-w-5xl mx-auto flex flex-col items-center justify-center ${
+        disableFullscreenListeners
+          ? isFullscreen
+            ? 'h-full py-4 justify-center cursor-default'
+            : 'py-6'
+          : `transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+              isFullscreen 
+                ? controlsVisible 
+                  ? 'py-4 min-h-screen justify-center cursor-default' 
+                  : 'py-4 min-h-screen justify-center cursor-none' 
+                : 'py-8'
+            }`
       }`}
       onClick={handleUserActivity}
     >
@@ -500,10 +520,15 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
       <motion.div
         animate={{
           // Akıcı hareket: Kontroller gizlendiğinde sayaç pürüzsüzce ekranın merkezine oturur
-          y: isFullscreen && !controlsVisible ? 36 : introStage === 'clock' ? 46 : 0,
+          y:
+            !disableFullscreenListeners && isFullscreen && !controlsVisible
+              ? 36
+              : introStage === 'clock'
+                ? 46
+                : 0,
         }}
         transition={{
-          duration: 0.6,
+          duration: disableFullscreenListeners ? 0 : 0.6,
           ease: [0.16, 1, 0.3, 1], // Buttery smooth liquid deceleration
         }}
         className="w-full flex flex-col items-center justify-center"
@@ -601,7 +626,9 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
             scale: 1,
           }}
           transition={{ duration: 0.52, delay: playClockIntro ? 0.14 : 0, ease: [0.16, 1, 0.3, 1] }}
-          className="relative w-full flex flex-col items-center justify-center my-2 sm:my-6"
+          className={`relative w-full flex flex-col items-center justify-center my-2 sm:my-6 ${
+            disableFullscreenListeners ? 'min-h-[280px]' : ''
+          }`}
         >
           {/* Clock & Digits Stage (Visibly swells & expands outward into the rectangle when Kronometre finishes) */}
           {(!isAlarmOverlayPhase || kronoPhase === 'expanding') && (
@@ -618,7 +645,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                   : { opacity: 1, scale: 1, filter: 'blur(0px)' }
               }
               transition={{
-                duration: kronoPhase === 'expanding' ? 0.42 : 0.52,
+                duration: disableFullscreenListeners ? 0 : kronoPhase === 'expanding' ? 0.42 : 0.52,
                 ease: [0.16, 1, 0.3, 1],
               }}
               className={`${
@@ -634,6 +661,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                   showMilliseconds={event.showMilliseconds}
                   hideDays={isFinished || isKronometreActive}
                   isVertical={isVertical}
+                  disableLayoutAnimation={disableFullscreenListeners}
                 />
               )}
               {event.style === 'orbital' && (
@@ -643,6 +671,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                   showMilliseconds={event.showMilliseconds}
                   hideDays={isFinished || isKronometreActive}
                   isVertical={isVertical}
+                  disableLayoutAnimation={disableFullscreenListeners}
                 />
               )}
               {event.style === 'kinetic' && (
@@ -652,6 +681,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                   showMilliseconds={event.showMilliseconds}
                   hideDays={isFinished || isKronometreActive}
                   isVertical={isVertical}
+                  disableLayoutAnimation={disableFullscreenListeners}
                 />
               )}
               {event.style === 'monolith' && (
@@ -661,6 +691,7 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                   showMilliseconds={event.showMilliseconds}
                   hideDays={isFinished || isKronometreActive}
                   isVertical={isVertical}
+                  disableLayoutAnimation={disableFullscreenListeners}
                 />
               )}
               {event.style === 'countTo' && (
@@ -1064,10 +1095,17 @@ export const CountdownDisplay: React.FC<CountdownDisplayProps> = ({
                 <span>Düzenle</span>
               </button>
 
-              {/* Floating Music Widget Button & Pop-up (Hidden when a video theme is active) */}
-              {!theme.videoBackground && (
+              {/* Floating Music Widget Button & Pop-up (Hidden when a video theme is active unless showcase explicitly opens it) */}
+              {(!theme.videoBackground || showcaseMusicOpen) && (
                 <div className="relative z-10">
-                  <FloatingMusicWidget themePrimary={theme.primary} />
+                  <FloatingMusicWidget
+                    themePrimary={theme.primary}
+                    showcaseOpen={showcaseMusicOpen}
+                    showcaseMode={showcaseMusicOpen !== undefined}
+                    showcaseTrack={showcaseMusicTrack}
+                    showcaseFullscreenHighlight={showcaseMusicFullscreenHighlight}
+                    showcaseFullscreenPressed={showcaseMusicFullscreenPressed}
+                  />
                 </div>
               )}
 
