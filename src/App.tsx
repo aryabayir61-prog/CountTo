@@ -32,7 +32,7 @@ import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { FullscreenWeatherToast } from './components/FullscreenWeatherToast';
 import { StickyNotesLayer } from './components/StickyNotesLayer';
 import { IntroducingCountToView } from './components/IntroducingCountToView';
-import { ArcadeEasterEggModal } from './components/ArcadeEasterEggModal';
+import { WiiUMenuOverlay } from './components/wiiu/WiiUMenuOverlay';
 import { TutorialThumbnailModal } from './components/TutorialThumbnailModal';
 import { NewYearSnowOverlay } from './components/NewYearSnowOverlay';
 import { BackgroundWarmupEngine } from './components/BackgroundWarmupEngine';
@@ -1496,8 +1496,8 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* CountTo 10-Click Secret Arcade Modal */}
-      <ArcadeEasterEggModal
+      {/* CountTo 10-Click Secret Wii U OS Interface */}
+      <WiiUMenuOverlay
         isOpen={isArcadeOpen}
         onClose={() => setIsArcadeOpen(false)}
         theme={currentTheme}

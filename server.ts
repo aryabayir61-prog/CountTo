@@ -1,6 +1,9 @@
 import express from 'express';
 import path from 'path';
+import http from 'http';
 import https from 'https';
+import zlib from 'zlib';
+import net from 'net';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -884,6 +887,436 @@ app.get('/api/gifs', async (req, res) => {
     return res.json({ gifs });
   } catch {
     return res.json({ gifs: [] });
+  }
+});
+
+// ==================== WII U YOUTUBE SEARCH API ====================
+interface YouTubeSearchVideo {
+  videoId: string;
+  title: string;
+  channel: string;
+  durationText: string;
+  thumbnail: string;
+}
+
+function collectYouTubeSearchVideos(root: any): YouTubeSearchVideo[] {
+  const results: YouTubeSearchVideo[] = [];
+  const seen = new Set<string>();
+
+  function walk(node: any) {
+    if (!node || typeof node !== 'object' || results.length >= 20) return;
+    if (node.adSlotRenderer || node.promotedSparklesWebRenderer || node.searchPyvRenderer) {
+      return;
+    }
+    if (node.videoRenderer && typeof node.videoRenderer.videoId === 'string') {
+      const vr = node.videoRenderer;
+      const vid = vr.videoId;
+      if (/^[a-zA-Z0-9_-]{11}$/.test(vid) && !seen.has(vid)) {
+        seen.add(vid);
+        const title =
+          vr.title?.runs?.map((r: any) => r.text).join('') ||
+          vr.title?.simpleText ||
+          '';
+        const channel =
+          vr.ownerText?.runs?.map((r: any) => r.text).join('') ||
+          vr.longBylineText?.runs?.map((r: any) => r.text).join('') ||
+          'YouTube';
+        const durationText = vr.lengthText?.simpleText || 'Canlı / Video';
+        if (title) {
+          results.push({
+            videoId: vid,
+            title,
+            channel,
+            durationText,
+            thumbnail: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+          });
+        }
+      }
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+    } else {
+      for (const key of Object.keys(node)) walk(node[key]);
+    }
+  }
+
+  walk(root);
+  return results;
+}
+
+app.get('/api/youtube-search', async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  const rawQ = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const query = rawQ || 'Wii U music playlist gaming';
+
+  try {
+    const html = await new Promise<string | null>((resolve) => {
+      const request = https.get(
+        `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
+        {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7',
+            Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          },
+        },
+        (ytRes) => {
+          let body = '';
+          ytRes.on('data', (c) => (body += c));
+          ytRes.on('end', () => resolve(body));
+        }
+      );
+      request.on('error', () => resolve(null));
+      request.setTimeout(5500, () => {
+        request.destroy();
+        resolve(null);
+      });
+    });
+
+    if (!html) {
+      return res.json({ videos: [] });
+    }
+    const initialData = extractYtInitialData(html);
+    if (!initialData) {
+      return res.json({ videos: [] });
+    }
+    return res.json({ videos: collectYouTubeSearchVideos(initialData) });
+  } catch {
+    return res.json({ videos: [] });
+  }
+});
+
+// ==================== WII U INTERNET BROWSER PROXY ====================
+function isPrivateOrBlockedHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    lower === 'localhost' ||
+    lower.endsWith('.local') ||
+    lower.endsWith('.internal') ||
+    lower === '0.0.0.0' ||
+    lower === '::1'
+  ) {
+    return true;
+  }
+
+  const ipVersion = net.isIP(lower);
+  if (ipVersion === 4) {
+    const parts = lower.split('.').map((n) => parseInt(n, 10));
+    const [a, b] = parts;
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+  } else if (ipVersion === 6) {
+    if (lower.startsWith('fe80') || lower.startsWith('fc') || lower.startsWith('fd') || lower === '::1') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function escapeHtmlAttr(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function fetchProxyTarget(
+  targetUrl: string,
+  redirectsLeft = 5
+): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer; finalUrl: string }> {
+  return new Promise((resolve, reject) => {
+    let parsed: URL;
+    try {
+      parsed = new URL(targetUrl);
+    } catch {
+      reject(new Error('Geçersiz URL'));
+      return;
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      reject(new Error('Yalnızca HTTP ve HTTPS adresleri desteklenir'));
+      return;
+    }
+    if (isPrivateOrBlockedHost(parsed.hostname)) {
+      reject(new Error('Yerel ağ adreslerine erişim engellendi'));
+      return;
+    }
+
+    const client = parsed.protocol === 'https:' ? https : http;
+    const req = client.get(
+      parsed.toString(),
+      {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+          'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7',
+          'Accept-Encoding': 'gzip, deflate, br',
+        },
+      },
+      (resp) => {
+        const status = resp.statusCode || 200;
+        if (status >= 300 && status < 400 && resp.headers.location && redirectsLeft > 0) {
+          resp.resume();
+          try {
+            const nextUrl = new URL(resp.headers.location, parsed.toString()).toString();
+            fetchProxyTarget(nextUrl, redirectsLeft - 1).then(resolve).catch(reject);
+          } catch {
+            reject(new Error('Yönlendirme adresi geçersiz'));
+          }
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        let totalLen = 0;
+        const MAX_BYTES = 6 * 1024 * 1024;
+        resp.on('data', (chunk: Buffer) => {
+          totalLen += chunk.length;
+          if (totalLen <= MAX_BYTES) {
+            chunks.push(chunk);
+          }
+        });
+        resp.on('end', () => {
+          const rawBuffer = Buffer.concat(chunks);
+          const encoding = (resp.headers['content-encoding'] || '').toLowerCase();
+
+          const finish = (err: Error | null, decoded?: Buffer) => {
+            resolve({
+              status,
+              headers: resp.headers,
+              body: !err && decoded ? decoded : rawBuffer,
+              finalUrl: parsed.toString(),
+            });
+          };
+
+          if (encoding === 'gzip') {
+            zlib.gunzip(rawBuffer, finish);
+          } else if (encoding === 'deflate') {
+            zlib.inflate(rawBuffer, finish);
+          } else if (encoding === 'br') {
+            zlib.brotliDecompress(rawBuffer, finish);
+          } else {
+            resolve({
+              status,
+              headers: resp.headers,
+              body: rawBuffer,
+              finalUrl: parsed.toString(),
+            });
+          }
+        });
+      }
+    );
+
+    req.on('error', (err) => reject(err));
+    req.setTimeout(9000, () => {
+      req.destroy();
+      reject(new Error('Bağlantı zaman aşımına uğradı'));
+    });
+  });
+}
+
+function buildWiiUBrowserFallbackHtml(targetUrl: string, reason: string): string {
+  const safeUrl = escapeHtmlAttr(targetUrl);
+  const safeReason = escapeHtmlAttr(reason);
+  let domain = targetUrl;
+  try {
+    domain = new URL(targetUrl).hostname;
+  } catch {
+    // keep raw
+  }
+  const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(domain)}`;
+  return `<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <title>Wii U Tarayıcı — Sayfa Bilgisi</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: linear-gradient(180deg, #f3f7fb 0%, #e4ecf5 100%);
+      color: #1e293b;
+      padding: 24px;
+      box-sizing: border-box;
+    }
+    .card {
+      max-width: 520px;
+      width: 100%;
+      background: #ffffff;
+      border-radius: 22px;
+      padding: 28px;
+      box-shadow: 0 18px 42px rgba(15, 23, 42, 0.12);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    h1 { margin: 0 0 10px; font-size: 20px; color: #0f172a; }
+    p { margin: 0 0 14px; font-size: 14px; line-height: 1.55; color: #475569; word-break: break-word; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+    button {
+      border: none;
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .primary { background: linear-gradient(180deg, #22b8f0, #0284c7); color: #fff; }
+    .secondary { background: #f1f5f9; color: #334155; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Bu site doğrudan proxy isteğini kısıtladı</h1>
+    <p><strong>Hedef:</strong> ${safeUrl}</p>
+    <p>${safeReason}</p>
+    <div class="actions">
+      <button class="primary" onclick="window.parent.postMessage({type:'wiiu-browser-navigate',url:'${escapeHtmlAttr(searchUrl)}'},'*')">DuckDuckGo'da Ara</button>
+      <button class="secondary" onclick="window.parent.postMessage({type:'wiiu-browser-navigate',url:'https://tr.wikipedia.org/wiki/Anasayfa'},'*')">Wikipedia'yı Aç</button>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+function rewriteHtmlForWiiUBrowser(html: string, finalUrl: string): string {
+  const safeBase = escapeHtmlAttr(finalUrl);
+  const safeUrlJson = JSON.stringify(finalUrl);
+
+  let cleaned = html
+    .replace(/<meta[^>]+http-equiv=["']?(?:Content-Security-Policy|X-Frame-Options)["']?[^>]*>/gi, '')
+    .replace(/\starget=["']?(?:_top|_parent|_blank)["']?/gi, '');
+
+  const injectedBridge = `
+<script>
+(function(){
+  var CURRENT_URL = ${safeUrlJson};
+  function notifyMeta(){
+    try {
+      window.parent.postMessage({
+        type: 'wiiu-browser-meta',
+        url: CURRENT_URL,
+        title: document.title || CURRENT_URL
+      }, '*');
+    } catch(e){}
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', notifyMeta);
+  } else {
+    notifyMeta();
+  }
+  window.addEventListener('load', notifyMeta);
+
+  document.addEventListener('click', function(e){
+    var target = e.target;
+    while (target && target.tagName !== 'A') {
+      target = target.parentElement;
+    }
+    if (!target) return;
+    var rawHref = target.getAttribute('href');
+    if (!rawHref || rawHref.charAt(0) === '#' || rawHref.toLowerCase().indexOf('javascript:') === 0) {
+      return;
+    }
+    try {
+      var resolved = new URL(rawHref, CURRENT_URL).toString();
+      if (resolved.indexOf('http://') === 0 || resolved.indexOf('https://') === 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.parent.postMessage({ type: 'wiiu-browser-navigate', url: resolved }, '*');
+      }
+    } catch(err){}
+  }, true);
+
+  document.addEventListener('submit', function(e){
+    var form = e.target;
+    if (!form || form.tagName !== 'FORM') return;
+    var method = (form.getAttribute('method') || 'GET').toUpperCase();
+    if (method !== 'GET') return;
+    try {
+      var action = form.getAttribute('action') || CURRENT_URL;
+      var targetUrl = new URL(action, CURRENT_URL);
+      var fd = new FormData(form);
+      fd.forEach(function(val, key){
+        if (typeof val === 'string') {
+          targetUrl.searchParams.set(key, val);
+        }
+      });
+      e.preventDefault();
+      window.parent.postMessage({ type: 'wiiu-browser-navigate', url: targetUrl.toString() }, '*');
+    } catch(err){}
+  }, true);
+})();
+</script>`;
+
+  if (/<head[^>]*>/i.test(cleaned)) {
+    cleaned = cleaned.replace(/<head([^>]*)>/i, `<head$1><base href="${safeBase}" />`);
+  } else {
+    cleaned = `<head><base href="${safeBase}" /></head>${cleaned}`;
+  }
+
+  if (/<\/body>/i.test(cleaned)) {
+    cleaned = cleaned.replace(/<\/body>/i, `${injectedBridge}</body>`);
+  } else {
+    cleaned = `${cleaned}${injectedBridge}`;
+  }
+
+  return cleaned;
+}
+
+app.get('/api/browser-proxy', async (req, res) => {
+  res.removeHeader('X-Frame-Options');
+  res.removeHeader('Content-Security-Policy');
+  const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+
+  if (!rawUrl) {
+    return res
+      .status(200)
+      .type('html')
+      .send(buildWiiUBrowserFallbackHtml('https://tr.wikipedia.org', 'Adres belirtilmedi.'));
+  }
+
+  try {
+    const { status, headers, body, finalUrl } = await fetchProxyTarget(rawUrl);
+    const contentType = String(headers['content-type'] || 'text/html; charset=utf-8');
+
+    if (status === 403 || status === 429) {
+      return res
+        .status(200)
+        .type('html')
+        .send(
+          buildWiiUBrowserFallbackHtml(
+            finalUrl,
+            `Site bot/iframe koruması nedeniyle HTTP ${status} döndürdü.`
+          )
+        );
+    }
+
+    if (contentType.toLowerCase().includes('text/html') || contentType.toLowerCase().includes('application/xhtml')) {
+      const htmlText = body.toString('utf8');
+      const rewritten = rewriteHtmlForWiiUBrowser(htmlText, finalUrl);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).send(rewritten);
+    }
+
+    res.setHeader('Content-Type', contentType);
+    return res.status(status).send(body);
+  } catch (err: any) {
+    return res
+      .status(200)
+      .type('html')
+      .send(
+        buildWiiUBrowserFallbackHtml(
+          rawUrl,
+          err?.message || 'Siteye şu anda ulaşılamadı.'
+        )
+      );
   }
 });
 
