@@ -149,6 +149,20 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
     return () => window.removeEventListener('countto-music-fullscreen', onMusicFullscreen);
   }, [showcaseMode]);
 
+  // Panic kill-switch: immediately close widget popover, fullscreen turntable, and timers
+  useEffect(() => {
+    if (showcaseMode) return;
+    const onPanicTrigger = () => {
+      clearTimer();
+      setIsFullscreen(false);
+      setIsOpen(false);
+      setHoveredTrack(null);
+      setViewMode('player');
+    };
+    window.addEventListener('countto-panic-trigger', onPanicTrigger);
+    return () => window.removeEventListener('countto-panic-trigger', onPanicTrigger);
+  }, [showcaseMode]);
+
   const handleRecheckLocation = () => {
     if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(

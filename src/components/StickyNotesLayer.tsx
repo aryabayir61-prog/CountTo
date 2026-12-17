@@ -124,6 +124,15 @@ export const StickyNotesLayer: React.FC<StickyNotesLayerProps> = ({
     return () => window.removeEventListener('countto-spawn-note', onSpawnNote);
   }, [handleCreateNote]);
 
+  // Panic kill-switch: immediately delete all sticky notes
+  useEffect(() => {
+    const onPanicTrigger = () => {
+      setNotes([]);
+    };
+    window.addEventListener('countto-panic-trigger', onPanicTrigger);
+    return () => window.removeEventListener('countto-panic-trigger', onPanicTrigger);
+  }, []);
+
   const handleUpdateNote = useCallback((id: string, updates: Partial<StickyNoteType>) => {
     setNotes((prev) =>
       prev.map((n) => (n.id === id ? { ...n, ...updates } : n))

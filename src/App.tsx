@@ -14,7 +14,8 @@ import {
   playWeatherNotificationSound,
   playWeatherExitSound,
   playHourlyChimeSound,
-  playArcadeExplosionSound
+  playArcadeExplosionSound,
+  silenceAllWebAudio
 } from './utils/audio';
 import { fireCelebrationConfetti } from './utils/confetti';
 import { AmbientBackground } from './components/AmbientBackground';
@@ -22,6 +23,7 @@ import { TopNav } from './components/TopNav';
 import { CountdownDisplay } from './components/CountdownDisplay';
 import { CountdownList } from './components/CountdownList';
 import { ThemesView } from './components/ThemesView';
+import { PanicButton } from './components/PanicButton';
 import { CountdownModal } from './components/CountdownModal';
 import { ShareModal } from './components/ShareModal';
 import { TheBestExperienceView } from './components/TheBestExperienceView';
@@ -198,7 +200,9 @@ export default function App() {
   const [logoBurstOrigin, setLogoBurstOrigin] = useState<{ x: number; y: number } | null>(null);
   const [isArcadeOpen, setIsArcadeOpen] = useState<boolean>(false);
   const [isTutorialThumbOpen, setIsTutorialThumbOpen] = useState<boolean>(false);
+  const [panicSweepKey, setPanicSweepKey] = useState<number>(0);
   const arcadeBurstTimerRef = useRef<number | null>(null);
+  const panicSweepTimerRef = useRef<number | null>(null);
 
   const navigateToView = useCallback(
     (nextView: MultitaskingView, explicitDir?: 1 | -1) => {
@@ -256,6 +260,9 @@ export default function App() {
     return () => {
       if (arcadeBurstTimerRef.current) {
         window.clearTimeout(arcadeBurstTimerRef.current);
+      }
+      if (panicSweepTimerRef.current) {
+        window.clearTimeout(panicSweepTimerRef.current);
       }
     };
   }, []);
@@ -1083,6 +1090,68 @@ export default function App() {
     setWeatherNotification(null);
   };
 
+  const handlePanic = useCallback(() => {
+    // 1. Zero-latency audio/music cut across WebAudio, MusicPlayer, and PiP
+    silenceAllWebAudio();
+    musicAudioEngine.pause();
+    musicPipService.exitPictureInPicture();
+
+    // 2. Broadcast instant panic shutdown to music widget, turntable, sticky notes, and ambient video
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('countto-panic-trigger'));
+    }
+
+    // 3. Persist muted audio flags & close all open modals/widgets/kronometre
+    setSoundEnabled(false);
+    setAmbientEnabled(false);
+    try {
+      localStorage.setItem(SOUND_KEY, 'false');
+      localStorage.setItem('contto_ambient_music_enabled', 'false');
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    setIsModalOpen(false);
+    setEditingEvent(null);
+    setSharingEvent(null);
+    setIsShortcutsOpen(false);
+    setIsArcadeOpen(false);
+    setIsTutorialThumbOpen(false);
+    setIsIntroducingOpen(false);
+    setWeatherNotification(null);
+    setIsFocusMode(false);
+    setKronometreSignal((prev) => ({ ...prev, active: false, noteId: null }));
+
+    // 4. Switch cleanly to Current Time ("Şu Anki Saat") on main display
+    const hasClockPreset = events.some((ev) => ev.id === 'preset-current-time');
+    if (hasClockPreset) {
+      setActiveEventId('preset-current-time');
+    } else {
+      const currentTimePreset = getDefaultPresets().find((p) => p.id === 'preset-current-time');
+      if (currentTimePreset) {
+        setEvents((prev) => [currentTimePreset, ...prev]);
+        setActiveEventId(currentTimePreset.id);
+      }
+    }
+    navigateToView('display');
+
+    // 5. Fast optical stealth transition pulse from bottom-left (~180ms)
+    setPanicSweepKey((prev) => prev + 1);
+    if (panicSweepTimerRef.current) {
+      window.clearTimeout(panicSweepTimerRef.current);
+    }
+    panicSweepTimerRef.current = window.setTimeout(() => {
+      setPanicSweepKey(0);
+    }, 210);
+
+    // 6. Enter clean fullscreen synchronously inside the user gesture
+    if (typeof document !== 'undefined' && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {
+        // Ignore if browser blocks fullscreen
+      });
+    }
+  }, [events, navigateToView]);
+
   return (
     <div className={`min-h-screen relative flex flex-col selection:bg-cyan-500/20 selection:text-cyan-300 ${isFullscreen ? 'h-screen overflow-hidden' : ''}`}>
       {/* Dynamic Animated Ambient Canvas & Mesh */}
@@ -1287,7 +1356,7 @@ export default function App() {
             introStage === 'clock' ? 'pointer-events-none' : ''
           }`}
         >
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+          <div className="max-w-7xl mx-auto sm:pr-24 flex flex-col sm:flex-row items-center justify-between gap-2">
             <div>
               <span className="font-semibold text-neutral-400">CountTo</span>
               <span aria-hidden="true" className="mx-2">·</span>
@@ -1350,6 +1419,39 @@ export default function App() {
           isFocusMode={isFocusMode}
         />
       )}
+
+      {/* Hardware-Styled Bottom-Right Panic Button (remains visible with closed glass cover in fullscreen) */}
+      {introStage !== 'navbar' && !isIntroducingOpen && (
+        <PanicButton onPanic={handlePanic} />
+      )}
+
+      {/* Ultra-Fast Stealth Focus Sweep Overlay on Panic Trigger */}
+      <AnimatePresence>
+        {panicSweepKey > 0 && (
+          <motion.div
+            key={`panic-sweep-${panicSweepKey}`}
+            initial={{ opacity: 0.72 }}
+            animate={{ opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed inset-0 z-[220] pointer-events-none overflow-hidden"
+            style={{
+              background:
+                'radial-gradient(circle at calc(100% - 48px) calc(100% - 48px), rgba(255,255,255,0.22) 0%, rgba(15,23,42,0.55) 45%, rgba(0,0,0,0.75) 100%)',
+            }}
+          >
+            <motion.div
+              initial={{ scale: 0.12, opacity: 0.85 }}
+              animate={{ scale: 2.6, opacity: 0 }}
+              transition={{ duration: 0.17, ease: [0.16, 1, 0.3, 1] }}
+              className="absolute -bottom-[280px] -right-[280px] w-[660px] h-[660px] rounded-full border-2 border-white/40"
+              style={{
+                boxShadow: '0 0 60px rgba(255,255,255,0.3)',
+              }}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* One-time 1-minute New Year atmospheric snowfall across CountTo */}
       {introStage !== 'navbar' && <NewYearSnowOverlay />}

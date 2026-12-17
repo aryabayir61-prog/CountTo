@@ -32,10 +32,12 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
   const alarmDuckRef = useRef<boolean>(false);
   const notifToastDuckRef = useRef<boolean>(false);
   const notifSoundDuckRef = useRef<boolean>(false);
+  const panicMutedRef = useRef<boolean>(false);
   const volumeRampTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setCoverSrc(videoConfig?.thumbnailUrl ?? '');
+    panicMutedRef.current = false;
   }, [videoConfig?.thumbnailUrl, videoId]);
 
   // Subtle floating dust/constellation canvas
@@ -183,7 +185,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
 
     const handleUserUnlock = () => {
       const p = ytPlayerRef.current;
-      if (!p || isDisposed) return;
+      if (!p || isDisposed || panicMutedRef.current) return;
       try {
         stripYouTubeCaptions(p);
         forcedMutedFallback = false;
@@ -266,8 +268,13 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
               stripYouTubeCaptions(p);
               enforceHighQuality(p);
               try {
-                p.unMute?.();
-                p.setVolume?.(currentVolumeRef.current);
+                if (panicMutedRef.current) {
+                  p.mute?.();
+                  p.setVolume?.(0);
+                } else {
+                  p.unMute?.();
+                  p.setVolume?.(currentVolumeRef.current);
+                }
                 // Do NOT redundantly seekTo(startSeconds) here — playerVars.start already buffered it;
                 // seeking again discards the preloaded head chunk and causes double buffering.
                 if (startSeconds > 0) {
@@ -631,11 +638,28 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
       syncTargetVolume();
     };
 
+    const handlePanicTrigger = () => {
+      panicMutedRef.current = true;
+      currentVolumeRef.current = 0;
+      if (volumeRampTimerRef.current) {
+        window.clearInterval(volumeRampTimerRef.current);
+        volumeRampTimerRef.current = null;
+      }
+      try {
+        ytPlayerRef.current?.mute?.();
+        ytPlayerRef.current?.setVolume?.(0);
+      } catch {
+        // Ignore
+      }
+    };
+
     window.addEventListener('countto-alarm-duck', handleAlarmDuck);
     window.addEventListener('countto-notification-duck', handleNotifDuck);
+    window.addEventListener('countto-panic-trigger', handlePanicTrigger);
     return () => {
       window.removeEventListener('countto-alarm-duck', handleAlarmDuck);
       window.removeEventListener('countto-notification-duck', handleNotifDuck);
+      window.removeEventListener('countto-panic-trigger', handlePanicTrigger);
       if (volumeRampTimerRef.current) {
         window.clearInterval(volumeRampTimerRef.current);
         volumeRampTimerRef.current = null;

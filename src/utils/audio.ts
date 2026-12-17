@@ -2604,3 +2604,38 @@ export function playGiftItemTapSound(volume = 0.12): void {
   }
 }
 
+/**
+ * Instant 0ms panic kill-switch for all Web Audio, ambient loops, and DOM media elements.
+ */
+export function silenceAllWebAudio(): void {
+  try {
+    stopAmbientMusic(0.01);
+  } catch {
+    // Ignore
+  }
+
+  try {
+    if (audioCtx && audioCtx.state === 'running') {
+      audioCtx.suspend().catch(() => {});
+    }
+  } catch {
+    // Ignore
+  }
+
+  try {
+    if (typeof document !== 'undefined') {
+      const mediaEls = document.querySelectorAll('audio, video');
+      mediaEls.forEach((el) => {
+        const media = el as HTMLMediaElement;
+        try {
+          media.pause();
+          media.muted = true;
+        } catch {
+          // Ignore
+        }
+      });
+    }
+  } catch {
+    // Ignore
+  }
+}
