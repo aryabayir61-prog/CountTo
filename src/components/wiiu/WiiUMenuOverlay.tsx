@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowDown, ArrowUp, Home, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowDownUp, Home, Volume2, VolumeX, X } from 'lucide-react';
 import { ThemeConfig } from '../../types/countdown';
 import { ArcadeHighScores, loadArcadeHighScores, saveArcadeHighScores } from '../../utils/arcadeScores';
 import { BlindClockGame } from '../arcade/BlindClockGame';
@@ -50,7 +50,7 @@ export const WiiUMenuOverlay: React.FC<WiiUMenuOverlayProps> = ({
     }
   }, []);
 
-  // Bootup sequence whenever opened via 10 clicks on CountTo logo
+  // Bootup sequence whenever opened via 10 clicks on CountTo logo (plays YTGgxnTffdg)
   useEffect(() => {
     if (!isOpen) {
       clearTimers();
@@ -61,7 +61,7 @@ export const WiiUMenuOverlay: React.FC<WiiUMenuOverlayProps> = ({
     setStage('boot');
     bootTimerRef.current = window.setTimeout(() => {
       setStage((prev) => (prev === 'boot' ? 'plaza' : prev));
-    }, 2800);
+    }, 3400);
 
     return clearTimers;
   }, [isOpen, clearTimers]);
@@ -101,9 +101,10 @@ export const WiiUMenuOverlay: React.FC<WiiUMenuOverlayProps> = ({
       clearTimers();
       setActiveAppId(appId);
       setStage('splash');
+      // Plays -QgI4w8FdjU during splash stage
       splashTimerRef.current = window.setTimeout(() => {
         setStage('app');
-      }, 2200);
+      }, 2400);
     },
     [clearTimers]
   );
@@ -122,23 +123,16 @@ export const WiiUMenuOverlay: React.FC<WiiUMenuOverlayProps> = ({
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (stage !== 'plaza' && stage !== 'grid') return;
     const now = performance.now();
-    if (now - wheelLockRef.current < 420) return;
+    if (now - wheelLockRef.current < 440) return;
 
-    if (stage === 'plaza' && e.deltaY < -24) {
-      // Scrolling/swiping up reveals the Grid Menu
+    if (stage === 'plaza' && (e.deltaY < -22 || e.deltaY > 36)) {
       wheelLockRef.current = now;
       playWiiUSfx('swipe');
       setStage('grid');
-    } else if (stage === 'grid' && e.deltaY > 24) {
-      // Scrolling/swiping down returns to WaraWara Plaza
+    } else if (stage === 'grid' && e.deltaY > 22) {
       wheelLockRef.current = now;
       playWiiUSfx('swipe');
       setStage('plaza');
-    } else if (stage === 'plaza' && e.deltaY > 36) {
-      // Natural trackpad scroll-up gesture alternative
-      wheelLockRef.current = now;
-      playWiiUSfx('swipe');
-      setStage('grid');
     }
   };
 
@@ -158,11 +152,9 @@ export const WiiUMenuOverlay: React.FC<WiiUMenuOverlayProps> = ({
     touchStartYRef.current = null;
 
     if (stage === 'plaza' && dy < -45) {
-      // Swipe up -> Grid menu
       playWiiUSfx('swipe');
       setStage('grid');
     } else if (stage === 'grid' && dy > 45) {
-      // Swipe down -> WaraWara Plaza
       playWiiUSfx('swipe');
       setStage('plaza');
     }
@@ -193,10 +185,10 @@ export const WiiUMenuOverlay: React.FC<WiiUMenuOverlayProps> = ({
           onTouchEnd={handleTouchEnd}
           className="fixed inset-0 z-[100] overflow-hidden bg-[#eef2f6] select-none"
         >
-          {/* Dedicated Hidden YouTube Audio Player for Bootup, Menu BGM, and Loading Splash */}
+          {/* Real YouTube Background Music Engine: Boot (YTGgxnTffdg), Menu (plVdpR2t0bA), Splash (-QgI4w8FdjU) */}
           <WiiUAudioPlayer mode={audioMode} isMuted={isMuted} />
 
-          {/* ==================== STAGE 1: WII U BOOTUP SCREEN ==================== */}
+          {/* ==================== STAGE 1: AUTHENTIC WII U BOOTUP SCREEN ==================== */}
           <AnimatePresence>
             {stage === 'boot' && (
               <motion.div
@@ -204,7 +196,7 @@ export const WiiUMenuOverlay: React.FC<WiiUMenuOverlayProps> = ({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.35 }}
+                transition={{ duration: 0.4 }}
                 onClick={() => {
                   clearTimers();
                   setStage('plaza');
@@ -214,29 +206,21 @@ export const WiiUMenuOverlay: React.FC<WiiUMenuOverlayProps> = ({
                 <motion.div
                   initial={{ scale: 0.88, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
-                  transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex items-center gap-3"
+                  transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+                  className="flex items-center gap-2.5 sm:gap-3"
                 >
-                  <span className="text-4xl sm:text-6xl font-bold tracking-tight text-[#5a6069]">
+                  <span className="text-5xl sm:text-7xl font-bold tracking-tight text-[#5a6069]">
                     Wii
                   </span>
                   <span
-                    className="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-white text-4xl sm:text-6xl font-black shadow-md"
+                    className="w-16 h-16 sm:w-24 sm:h-24 rounded-[18px] sm:rounded-[24px] flex items-center justify-center text-white text-5xl sm:text-7xl font-black shadow-[0_8px_22px_rgba(0,153,221,0.3)]"
                     style={{
-                      background: 'linear-gradient(180deg, #32c5ff 0%, #0099dd 100%)',
+                      background: 'linear-gradient(180deg, #3ecbff 0%, #0099dd 100%)',
                     }}
                   >
                     U
                   </span>
                 </motion.div>
-                <motion.p
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 0.45 }}
-                  className="mt-5 text-xs sm:text-sm font-medium text-slate-400"
-                >
-                  CountTo Console · Başlatılıyor...
-                </motion.p>
               </motion.div>
             )}
           </AnimatePresence>
@@ -246,28 +230,38 @@ export const WiiUMenuOverlay: React.FC<WiiUMenuOverlayProps> = ({
             <div className="relative w-full h-full overflow-hidden">
               <motion.div
                 animate={{ y: stage === 'grid' ? '0%' : '-50%' }}
-                transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1] }}
-                className="w-full h-[200%] flex flex-col"
+                transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
+                className="w-full h-[200%] flex flex-col relative"
               >
                 {/* Top Half (y: 0%): Wii U 5x3 Box Grid Menu */}
                 <div className="w-full h-1/2 shrink-0 relative">
                   <WiiUGridView onLaunchApp={handleLaunchApp} />
                 </div>
 
-                {/* Bottom Half (y: -50%): WaraWara Plaza with Crowds & Speech Bubbles */}
+                {/* Bright White Mist Seam Between Grid & Plaza (matching image_baa7c9fa mid-swipe mist) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-36 z-30"
+                  style={{
+                    background:
+                      'linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.92) 48%, rgba(255,255,255,0) 100%)',
+                  }}
+                />
+
+                {/* Bottom Half (y: -50%): WaraWara Plaza with Canvas Dimples & Animated Mii Crowds */}
                 <div className="w-full h-1/2 shrink-0 relative">
                   <WaraWaraPlazaView onLaunchApp={handleLaunchApp} />
                 </div>
               </motion.div>
 
-              {/* Top-Right Quiet Controls: Sound Mute + Return to CountTo */}
+              {/* Top-Right Quiet Utility Buttons: Mute Audio & Close back to CountTo */}
               <div className="fixed top-4 right-4 sm:top-5 sm:right-6 z-50 flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setIsMuted((m) => !m)}
                   aria-label={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
                   title={isMuted ? 'Wii U Müziğini Aç' : 'Wii U Müziğini Kapat'}
-                  className="w-10 h-10 rounded-full bg-white/85 hover:bg-white text-slate-700 border border-slate-300/70 shadow-sm flex items-center justify-center transition-all cursor-pointer backdrop-blur-md"
+                  className="w-10 h-10 rounded-full bg-white/88 hover:bg-white text-[#464a50] shadow-[0_6px_16px_rgba(30,41,59,0.14)] flex items-center justify-center transition-all cursor-pointer backdrop-blur-md"
                 >
                   {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                 </button>
@@ -276,40 +270,30 @@ export const WiiUMenuOverlay: React.FC<WiiUMenuOverlayProps> = ({
                   type="button"
                   onClick={onClose}
                   aria-label="CountTo'ya Dön"
-                  className="h-10 px-3.5 rounded-full bg-white/85 hover:bg-white text-slate-700 border border-slate-300/70 shadow-sm text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer backdrop-blur-md whitespace-nowrap"
+                  className="h-10 px-3.5 rounded-full bg-white/88 hover:bg-white text-[#464a50] shadow-[0_6px_16px_rgba(30,41,59,0.14)] text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer backdrop-blur-md whitespace-nowrap"
                 >
                   <X className="w-3.5 h-3.5" />
-                  <span>CountTo'ya Dön</span>
+                  <span>CountTo</span>
                 </button>
               </div>
 
-              {/* Subtle Top-Center / Bottom-Center Swipe Cue */}
-              <div className="pointer-events-none fixed left-1/2 -translate-x-1/2 bottom-4 z-40 hidden sm:flex items-center gap-1.5 text-[11px] font-medium text-slate-500/80">
-                {stage === 'plaza' ? (
-                  <span>Yukarı kaydırarak kutu menüye geç</span>
-                ) : (
-                  <span className="opacity-65">Aşağı kaydırarak meydana dön</span>
-                )}
-              </div>
-
-              {/* Iconic Bottom-Right Wii U Circular Swap Button (Plaza <-> Grid) */}
+              {/* Iconic Bottom-Right Circular Wii U Switch Screens Button (matching image_c4551469 & image_1461b9c8) */}
               <motion.button
                 type="button"
                 onClick={handleSwapPlazaGrid}
-                whileHover={{ scale: 1.08 }}
+                whileHover={{ scale: 1.07 }}
                 whileTap={{ scale: 0.94 }}
                 aria-label={stage === 'plaza' ? 'Kutu Menüye Geç' : "WaraWara Plaza'ya İn"}
-                title={stage === 'plaza' ? 'Kutu Menüye Geç (Yukarı)' : "WaraWara Plaza'ya İn (Aşağı)"}
-                className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-50 w-14 h-14 rounded-full bg-gradient-to-b from-white to-[#e2e8f0] border-2 border-white shadow-[0_8px_22px_rgba(15,23,42,0.2)] flex flex-col items-center justify-center text-slate-700 hover:text-sky-600 cursor-pointer"
+                title={stage === 'plaza' ? 'Kutu Menüye Geç' : "WaraWara Plaza'ya İn"}
+                className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-50 w-14 h-14 sm:w-16 sm:h-16 rounded-full cursor-pointer flex items-center justify-center text-[#555b64] hover:text-[#0094d8]"
+                style={{
+                  background:
+                    'linear-gradient(160deg, #ffffff 0%, #edf1f5 60%, #dce2ea 100%)',
+                  boxShadow:
+                    '0 8px 22px rgba(30, 41, 59, 0.2), inset 0 2px 3px rgba(255,255,255,0.98), 0 0 0 2px rgba(255,255,255,0.8)',
+                }}
               >
-                {stage === 'plaza' ? (
-                  <ArrowUp className="w-5 h-5" />
-                ) : (
-                  <ArrowDown className="w-5 h-5" />
-                )}
-                <span className="text-[9px] font-bold leading-none mt-0.5">
-                  {stage === 'plaza' ? 'Menü' : 'Plaza'}
-                </span>
+                <ArrowDownUp className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
               </motion.button>
             </div>
           )}
@@ -331,123 +315,142 @@ export const WiiUMenuOverlay: React.FC<WiiUMenuOverlayProps> = ({
           {stage === 'app' &&
             activeAppId !== 'youtube' &&
             activeAppId !== 'browser' && (
-              <div className="fixed inset-0 z-[115] bg-neutral-950 text-white flex flex-col">
-                {/* Wii U Game Header with HOME Return Button */}
-                <header className="h-16 px-4 sm:px-6 bg-neutral-900/90 border-b border-white/10 flex items-center justify-between gap-4 shrink-0">
+              <div
+                className="fixed inset-0 z-[115] flex flex-col"
+                style={{
+                  background:
+                    'radial-gradient(ellipse at 50% 35%, #f8fafc 0%, #e6ebf2 55%, #d6dde7 100%)',
+                }}
+              >
+                {/* Authentic Wii U Light-Silver Console Software Top Bar */}
+                <header
+                  className="h-16 px-4 sm:px-6 bg-white/92 backdrop-blur-md flex items-center justify-between gap-4 shrink-0"
+                  style={{
+                    boxShadow: '0 4px 18px rgba(30, 41, 59, 0.08)',
+                  }}
+                >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl overflow-hidden border border-white/15 shrink-0">
+                    <div className="w-10 h-10 rounded-[11px] overflow-hidden shadow-sm shrink-0">
                       <WiiUAppGlyph id={activeAppId} />
                     </div>
                     <div className="min-w-0">
-                      <h2 className="text-sm sm:text-base font-bold text-white truncate">
+                      <h2 className="text-sm sm:text-base font-bold text-[#2d3239] truncate">
                         {activeAppMeta.title}
                       </h2>
-                      <p className="text-xs text-neutral-400 truncate">
+                      <p className="text-xs text-slate-500 truncate">
                         {activeAppMeta.subtitle}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleReturnToMenu}
-                      className="h-9 px-4 rounded-full bg-gradient-to-b from-[#38bdf8] to-[#0284c7] text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-sm hover:brightness-105 cursor-pointer whitespace-nowrap"
-                    >
-                      <Home className="w-4 h-4" />
-                      <span>Menüye Dön</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={handleReturnToMenu}
+                    className="h-9 px-4 rounded-full bg-gradient-to-b from-[#33c7ff] to-[#0094d8] text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-[0_4px_12px_rgba(0,148,216,0.32)] hover:brightness-105 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Home className="w-4 h-4" />
+                    <span>Menüye Dön</span>
+                  </button>
                 </header>
 
                 {/* Active CountTo Arcade Game Stage */}
                 <main className="flex-1 overflow-y-auto flex items-center justify-center p-4 sm:p-8">
-                  <div className="w-full max-w-2xl rounded-2xl bg-neutral-900/95 border border-white/12 p-5 sm:p-6 shadow-2xl">
-                    {activeAppId === 'precision' && (
-                      <PrecisionHunterGame
-                        theme={theme}
-                        isActive={true}
-                        bestScore={scores.precisionBest}
-                        onReportScore={(nextScore, diffMs) => {
-                          setScores((prev) => {
-                            const updated = {
-                              ...prev,
-                              precisionBest: Math.max(prev.precisionBest, nextScore),
-                              precisionBestDiffMs:
-                                prev.precisionBestDiffMs === null
-                                  ? diffMs
-                                  : Math.min(prev.precisionBestDiffMs, diffMs),
-                            };
-                            saveArcadeHighScores(updated);
-                            return updated;
-                          });
-                        }}
-                      />
-                    )}
+                  <div
+                    className="w-full max-w-2xl rounded-[26px] p-[6px]"
+                    style={{
+                      background:
+                        'linear-gradient(155deg, rgba(255,255,255,0.95) 0%, rgba(215,222,232,0.88) 100%)',
+                      boxShadow:
+                        '0 22px 48px rgba(30, 41, 59, 0.22), inset 0 2px 3px rgba(255,255,255,0.95)',
+                    }}
+                  >
+                    <div className="w-full rounded-[20px] bg-neutral-950 text-white p-5 sm:p-6 shadow-inner">
+                      {activeAppId === 'precision' && (
+                        <PrecisionHunterGame
+                          theme={theme}
+                          isActive={true}
+                          bestScore={scores.precisionBest}
+                          onReportScore={(nextScore, diffMs) => {
+                            setScores((prev) => {
+                              const updated = {
+                                ...prev,
+                                precisionBest: Math.max(prev.precisionBest, nextScore),
+                                precisionBestDiffMs:
+                                  prev.precisionBestDiffMs === null
+                                    ? diffMs
+                                    : Math.min(prev.precisionBestDiffMs, diffMs),
+                              };
+                              saveArcadeHighScores(updated);
+                              return updated;
+                            });
+                          }}
+                        />
+                      )}
 
-                    {activeAppId === 'notehunt' && (
-                      <NoteHuntGame
-                        theme={theme}
-                        isActive={true}
-                        bestScore={scores.noteHuntBest}
-                        onReportBestScore={(nextScore) => {
-                          setScores((prev) => {
-                            if (nextScore <= prev.noteHuntBest) return prev;
-                            const updated = { ...prev, noteHuntBest: nextScore };
-                            saveArcadeHighScores(updated);
-                            return updated;
-                          });
-                        }}
-                      />
-                    )}
+                      {activeAppId === 'notehunt' && (
+                        <NoteHuntGame
+                          theme={theme}
+                          isActive={true}
+                          bestScore={scores.noteHuntBest}
+                          onReportBestScore={(nextScore) => {
+                            setScores((prev) => {
+                              if (nextScore <= prev.noteHuntBest) return prev;
+                              const updated = { ...prev, noteHuntBest: nextScore };
+                              saveArcadeHighScores(updated);
+                              return updated;
+                            });
+                          }}
+                        />
+                      )}
 
-                    {activeAppId === 'blindclock' && (
-                      <BlindClockGame
-                        theme={theme}
-                        isActive={true}
-                        bestScore={scores.blindClockBest}
-                        onReportBestScore={(nextScore) => {
-                          setScores((prev) => {
-                            if (nextScore <= prev.blindClockBest) return prev;
-                            const updated = { ...prev, blindClockBest: nextScore };
-                            saveArcadeHighScores(updated);
-                            return updated;
-                          });
-                        }}
-                      />
-                    )}
+                      {activeAppId === 'blindclock' && (
+                        <BlindClockGame
+                          theme={theme}
+                          isActive={true}
+                          bestScore={scores.blindClockBest}
+                          onReportBestScore={(nextScore) => {
+                            setScores((prev) => {
+                              if (nextScore <= prev.blindClockBest) return prev;
+                              const updated = { ...prev, blindClockBest: nextScore };
+                              saveArcadeHighScores(updated);
+                              return updated;
+                            });
+                          }}
+                        />
+                      )}
 
-                    {activeAppId === 'pulse' && (
-                      <OrbitalPulseGame
-                        theme={theme}
-                        isActive={true}
-                        bestScore={scores.pulseBest}
-                        onReportBestScore={(nextScore) => {
-                          setScores((prev) => {
-                            if (nextScore <= prev.pulseBest) return prev;
-                            const updated = { ...prev, pulseBest: nextScore };
-                            saveArcadeHighScores(updated);
-                            return updated;
-                          });
-                        }}
-                      />
-                    )}
+                      {activeAppId === 'pulse' && (
+                        <OrbitalPulseGame
+                          theme={theme}
+                          isActive={true}
+                          bestScore={scores.pulseBest}
+                          onReportBestScore={(nextScore) => {
+                            setScores((prev) => {
+                              if (nextScore <= prev.pulseBest) return prev;
+                              const updated = { ...prev, pulseBest: nextScore };
+                              saveArcadeHighScores(updated);
+                              return updated;
+                            });
+                          }}
+                        />
+                      )}
 
-                    {activeAppId === 'memory' && (
-                      <ChronoSequenceGame
-                        theme={theme}
-                        isActive={true}
-                        bestScore={scores.memoryBest}
-                        onReportBestScore={(nextScore) => {
-                          setScores((prev) => {
-                            if (nextScore <= prev.memoryBest) return prev;
-                            const updated = { ...prev, memoryBest: nextScore };
-                            saveArcadeHighScores(updated);
-                            return updated;
-                          });
-                        }}
-                      />
-                    )}
+                      {activeAppId === 'memory' && (
+                        <ChronoSequenceGame
+                          theme={theme}
+                          isActive={true}
+                          bestScore={scores.memoryBest}
+                          onReportBestScore={(nextScore) => {
+                            setScores((prev) => {
+                              if (nextScore <= prev.memoryBest) return prev;
+                              const updated = { ...prev, memoryBest: nextScore };
+                              saveArcadeHighScores(updated);
+                              return updated;
+                            });
+                          }}
+                        />
+                      )}
+                    </div>
                   </div>
                 </main>
               </div>

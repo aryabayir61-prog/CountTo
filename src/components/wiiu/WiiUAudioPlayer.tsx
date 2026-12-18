@@ -9,6 +9,23 @@ export const WIIU_TRACK_IDS: Record<Exclude<WiiUAudioMode, 'silent'>, string> = 
   splash: '-QgI4w8FdjU',
 };
 
+let apiPreloadTriggered = false;
+
+export function preloadYouTubeIframeApi() {
+  if (typeof window === 'undefined' || apiPreloadTriggered) return;
+  if (window.YT?.Player) {
+    apiPreloadTriggered = true;
+    return;
+  }
+  const existing = document.querySelector('script[src*="youtube.com/iframe_api"]');
+  if (!existing) {
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(tag);
+  }
+  apiPreloadTriggered = true;
+}
+
 interface WiiUAudioPlayerProps {
   mode: WiiUAudioMode;
   isMuted: boolean;
@@ -24,19 +41,18 @@ export function playWiiUSfx(kind: 'hover' | 'select' | 'swipe' | 'back') {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(760, now);
-      osc.frequency.exponentialRampToValueAtTime(980, now + 0.045);
-      gain.gain.setValueAtTime(0.035, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+      osc.frequency.setValueAtTime(780, now);
+      osc.frequency.exponentialRampToValueAtTime(1020, now + 0.042);
+      gain.gain.setValueAtTime(0.03, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.06);
+      osc.stop(now + 0.055);
       return;
     }
 
     if (kind === 'select') {
-      // Crisp two-tone Wii U bubbly launch chime
       [660, 990].forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -44,7 +60,7 @@ export function playWiiUSfx(kind: 'hover' | 'select' | 'swipe' | 'back') {
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(freq, t);
         osc.frequency.exponentialRampToValueAtTime(freq * 1.18, t + 0.14);
-        gain.gain.setValueAtTime(0.065, t);
+        gain.gain.setValueAtTime(0.06, t);
         gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
         osc.connect(gain);
         gain.connect(ctx.destination);
@@ -58,18 +74,17 @@ export function playWiiUSfx(kind: 'hover' | 'select' | 'swipe' | 'back') {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(360, now);
-      osc.frequency.exponentialRampToValueAtTime(640, now + 0.14);
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(620, now + 0.15);
       gain.gain.setValueAtTime(0.045, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.17);
+      osc.stop(now + 0.18);
       return;
     }
 
-    // back
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -97,7 +112,7 @@ export const WiiUAudioPlayer: React.FC<WiiUAudioPlayerProps> = ({ mode, isMuted 
   modeRef.current = mode;
   mutedRef.current = isMuted;
 
-  const syncPlayerState = () => {
+  const ensurePlayback = () => {
     const player = playerRef.current;
     if (!player || !readyRef.current) return;
 
@@ -118,7 +133,7 @@ export const WiiUAudioPlayer: React.FC<WiiUAudioPlayerProps> = ({ mode, isMuted 
     }
 
     const targetVideoId = WIIU_TRACK_IDS[currentMode];
-    const targetVolume = currentMode === 'menu' ? 74 : 88;
+    const targetVolume = currentMode === 'menu' ? 76 : 90;
 
     try {
       if (loadedVideoRef.current !== targetVideoId) {
@@ -130,7 +145,10 @@ export const WiiUAudioPlayer: React.FC<WiiUAudioPlayerProps> = ({ mode, isMuted 
       }
       player.unMute?.();
       player.setVolume?.(targetVolume);
-      player.playVideo?.();
+      const state = player.getPlayerState?.();
+      if (state !== 1 && state !== 3) {
+        player.playVideo?.();
+      }
     } catch {
       // Ignore
     }
@@ -139,6 +157,9 @@ export const WiiUAudioPlayer: React.FC<WiiUAudioPlayerProps> = ({ mode, isMuted 
   useEffect(() => {
     let isDisposed = false;
     let pollTimer: number | null = null;
+    let watchdogTimer: number | null = null;
+
+    preloadYouTubeIframeApi();
 
     const mountPlayer = () => {
       if (isDisposed || !containerRef.current || !window.YT?.Player) return;
@@ -151,10 +172,11 @@ export const WiiUAudioPlayer: React.FC<WiiUAudioPlayerProps> = ({ mode, isMuted 
 
       playerRef.current = new window.YT.Player(hostEl, {
         videoId: initialVideoId,
-        width: '1',
-        height: '1',
+        width: '2',
+        height: '2',
         playerVars: {
           autoplay: 1,
+          mute: 0,
           controls: 0,
           disablekb: 1,
           fs: 0,
@@ -177,17 +199,16 @@ export const WiiUAudioPlayer: React.FC<WiiUAudioPlayerProps> = ({ mode, isMuted 
                 }
               } else {
                 event.target.unMute?.();
-                event.target.setVolume?.(modeRef.current === 'menu' ? 74 : 88);
+                event.target.setVolume?.(modeRef.current === 'menu' ? 76 : 90);
                 event.target.playVideo?.();
               }
             } catch {
               // Ignore
             }
-            syncPlayerState();
+            ensurePlayback();
           },
           onStateChange: (event: any) => {
             if (isDisposed) return;
-            // Seamless loop for Wii U Main Menu BGM
             if (event.data === 0 && modeRef.current === 'menu' && !mutedRef.current) {
               try {
                 event.target.seekTo?.(0, true);
@@ -205,12 +226,6 @@ export const WiiUAudioPlayer: React.FC<WiiUAudioPlayerProps> = ({ mode, isMuted 
       if (window.YT?.Player) {
         mountPlayer();
       } else {
-        const existingScript = document.querySelector('script[src*="youtube.com/iframe_api"]');
-        if (!existingScript) {
-          const tag = document.createElement('script');
-          tag.src = 'https://www.youtube.com/iframe_api';
-          document.head.appendChild(tag);
-        }
         pollTimer = window.setInterval(() => {
           if (window.YT?.Player) {
             if (pollTimer) {
@@ -219,15 +234,30 @@ export const WiiUAudioPlayer: React.FC<WiiUAudioPlayerProps> = ({ mode, isMuted 
             }
             mountPlayer();
           }
-        }, 120);
+        }, 60);
       }
     }
+
+    // Watchdog keeps background YT track alive if browser pauses/stalls
+    watchdogTimer = window.setInterval(() => {
+      if (isDisposed || !readyRef.current || mutedRef.current || modeRef.current === 'silent') return;
+      try {
+        const st = playerRef.current?.getPlayerState?.();
+        if (st === -1 || st === 2 || st === 5) {
+          playerRef.current?.unMute?.();
+          playerRef.current?.setVolume?.(modeRef.current === 'menu' ? 76 : 90);
+          playerRef.current?.playVideo?.();
+        }
+      } catch {
+        // Ignore
+      }
+    }, 900);
 
     const handleUserUnlock = () => {
       if (isDisposed || !readyRef.current || mutedRef.current || modeRef.current === 'silent') return;
       try {
         playerRef.current?.unMute?.();
-        playerRef.current?.setVolume?.(modeRef.current === 'menu' ? 74 : 88);
+        playerRef.current?.setVolume?.(modeRef.current === 'menu' ? 76 : 90);
         playerRef.current?.playVideo?.();
       } catch {
         // Ignore
@@ -244,12 +274,15 @@ export const WiiUAudioPlayer: React.FC<WiiUAudioPlayerProps> = ({ mode, isMuted 
     };
 
     window.addEventListener('pointerdown', handleUserUnlock, true);
+    window.addEventListener('keydown', handleUserUnlock, true);
     window.addEventListener('countto-panic-trigger', handlePanicStop);
 
     return () => {
       isDisposed = true;
       if (pollTimer) window.clearInterval(pollTimer);
+      if (watchdogTimer) window.clearInterval(watchdogTimer);
       window.removeEventListener('pointerdown', handleUserUnlock, true);
+      window.removeEventListener('keydown', handleUserUnlock, true);
       window.removeEventListener('countto-panic-trigger', handlePanicStop);
       readyRef.current = false;
       try {
@@ -263,14 +296,15 @@ export const WiiUAudioPlayer: React.FC<WiiUAudioPlayerProps> = ({ mode, isMuted 
   }, []);
 
   useEffect(() => {
-    syncPlayerState();
+    ensurePlayback();
   }, [mode, isMuted]);
 
+  // Kept inside viewport at 2x2px with 0.01 opacity so browsers never throttle iframe audio
   return (
     <div
       ref={containerRef}
       aria-hidden="true"
-      className="pointer-events-none fixed -bottom-16 -left-16 w-px h-px opacity-0 overflow-hidden"
+      className="pointer-events-none fixed bottom-0 left-0 w-[2px] h-[2px] opacity-[0.01] overflow-hidden z-[90]"
     />
   );
 };

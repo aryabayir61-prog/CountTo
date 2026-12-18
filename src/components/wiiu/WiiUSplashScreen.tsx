@@ -7,9 +7,9 @@ interface WiiUSplashScreenProps {
 }
 
 /**
- * Exact 1:1 Wii U App Loading Screen matching screenshot 6:
- * Soft silver top border wrapping a huge luminous rounded white stage card,
- * centered rounded-square app icon with soft drop shadow and dark title below.
+ * Exact 1:1 Wii U Loading Splash Screen (matching image_2b6e3a60):
+ * Cool silver outer vignette arching cleanly into a vast luminous off-white stage,
+ * centered rounded-square app icon with realistic elevation shadow and dark grey title below.
  */
 export const WiiUSplashScreen: React.FC<WiiUSplashScreenProps> = ({ app }) => {
   return (
@@ -17,46 +17,58 @@ export const WiiUSplashScreen: React.FC<WiiUSplashScreenProps> = ({ app }) => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.24 }}
+      transition={{ duration: 0.22 }}
       className="fixed inset-0 z-[120] select-none overflow-hidden flex flex-col justify-end"
       style={{
-        background: 'linear-gradient(180deg, #b8bec7 0%, #d2d6dd 14%, #e9ecf0 45%, #f5f6f8 100%)',
+        background:
+          'linear-gradient(180deg, #b6bcc6 0%, #cfd4dc 12%, #e6e9ef 40%, #f1f3f6 100%)',
       }}
     >
-      {/* Large Rounded White Pearlescent Wii U Loading Stage */}
+      {/* Massive Arching Luminous Off-White Wii U Stage */}
       <motion.div
-        initial={{ y: 26, scale: 0.98 }}
+        initial={{ y: 22, scale: 0.985 }}
         animate={{ y: 0, scale: 1 }}
         transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full h-[94%] rounded-t-[44px] sm:rounded-t-[64px] flex flex-col items-center justify-center relative"
+        className="w-full h-[94.5%] rounded-t-[44px] sm:rounded-t-[72px] flex flex-col items-center justify-center relative overflow-hidden"
         style={{
           background:
-            'radial-gradient(ellipse at 50% 42%, #ffffff 0%, #f5f6f8 58%, #e4e7ec 100%)',
+            'radial-gradient(ellipse at 50% 42%, #ffffff 0%, #f6f7f9 55%, #e5e8ee 100%)',
           boxShadow:
-            '0 -8px 36px rgba(15, 23, 42, 0.08), inset 0 2px 3px rgba(255,255,255,0.98)',
+            '0 -8px 34px rgba(15, 23, 42, 0.08), inset 0 2px 3px rgba(255,255,255,0.98)',
         }}
       >
-        <div className="flex flex-col items-center justify-center gap-5 sm:gap-6 px-6 text-center">
-          {/* Rounded-Square App Icon */}
+        {/* Subtle Wii U micro-dot diagonal pearl finish */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-35"
+          style={{
+            backgroundImage:
+              'radial-gradient(rgba(148,163,184,0.22) 1px, transparent 1px)',
+            backgroundSize: '18px 18px',
+          }}
+        />
+
+        <div className="relative z-10 flex flex-col items-center justify-center gap-6 px-6 text-center">
+          {/* Centered Rounded-Square App Icon */}
           <motion.div
-            initial={{ scale: 0.86, opacity: 0 }}
+            initial={{ scale: 0.88, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.32, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
-            className="w-24 h-24 sm:w-28 sm:h-28 md:w-32 md:h-32 rounded-[20px] sm:rounded-[24px] overflow-hidden border border-black/8"
+            transition={{ duration: 0.3, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
+            className="w-24 h-24 sm:w-28 sm:h-28 md:w-[120px] md:h-[120px] rounded-[20px] sm:rounded-[24px] overflow-hidden"
             style={{
               boxShadow:
-                '0 14px 30px rgba(15, 23, 42, 0.16), 0 4px 8px rgba(15, 23, 42, 0.08)',
+                '0 14px 28px rgba(15, 23, 42, 0.17), 0 4px 10px rgba(15, 23, 42, 0.09)',
             }}
           >
             <WiiUAppGlyph id={app.id} />
           </motion.div>
 
-          {/* Clean Dark Charcoal App Title */}
+          {/* Clean Dark Charcoal Title Directly Below Icon */}
           <motion.h2
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.28, delay: 0.14 }}
-            className="text-2xl sm:text-3xl font-medium tracking-tight text-[#3d424a]"
+            transition={{ duration: 0.26, delay: 0.12 }}
+            className="text-2xl sm:text-[32px] font-medium tracking-tight text-[#3d4249]"
           >
             {app.title}
           </motion.h2>

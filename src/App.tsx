@@ -33,6 +33,7 @@ import { FullscreenWeatherToast } from './components/FullscreenWeatherToast';
 import { StickyNotesLayer } from './components/StickyNotesLayer';
 import { IntroducingCountToView } from './components/IntroducingCountToView';
 import { WiiUMenuOverlay } from './components/wiiu/WiiUMenuOverlay';
+import { preloadYouTubeIframeApi } from './components/wiiu/WiiUAudioPlayer';
 import { TutorialThumbnailModal } from './components/TutorialThumbnailModal';
 import { NewYearSnowOverlay } from './components/NewYearSnowOverlay';
 import { BackgroundWarmupEngine } from './components/BackgroundWarmupEngine';
@@ -271,12 +272,14 @@ export default function App() {
     if (arcadeBurstTimerRef.current) {
       window.clearTimeout(arcadeBurstTimerRef.current);
     }
+    preloadYouTubeIframeApi();
     setLogoBurstOrigin(origin);
     playArcadeExplosionSound(0.24);
+    // Open synchronously inside user gesture so Bootup YouTube audio starts immediately
+    setIsArcadeOpen(true);
     arcadeBurstTimerRef.current = window.setTimeout(() => {
       fireCelebrationConfetti();
       setLogoBurstOrigin(null);
-      setIsArcadeOpen(true);
     }, 340);
   }, []);
 
@@ -339,9 +342,10 @@ export default function App() {
       window.removeEventListener('countto-tutorial-thumbnail-command', onTutorialThumbCommand);
   }, []);
 
-  // Request real location permission on application startup
+  // Request real location permission and preload YT IFrame API on startup
   useEffect(() => {
     getRealUserCoordinates();
+    preloadYouTubeIframeApi();
   }, []);
 
   const handleToggleVertical = useCallback(() => {
@@ -1468,7 +1472,7 @@ export default function App() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-[60] pointer-events-none"
+            className="fixed inset-0 z-[140] pointer-events-none"
           >
             <motion.div
               initial={{

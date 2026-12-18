@@ -39,7 +39,7 @@ export const WIIU_APPS: WiiUAppMeta[] = [
     subtitle: 'Hızlı Refleks · CountTo Arcade',
     kind: 'game',
     accentColor: '#f59e0b',
-    shirtColor: '#facc15',
+    shirtColor: '#f59e0b',
     plazaChatLines: [
       'Şu an oynuyor: Not Avı',
       'Altın notu yakalayınca +2sn geliyor!',
@@ -52,7 +52,7 @@ export const WIIU_APPS: WiiUAppMeta[] = [
     subtitle: 'İçgüdüsel Zamanlama · CountTo Arcade',
     kind: 'game',
     accentColor: '#8b5cf6',
-    shirtColor: '#a855f7',
+    shirtColor: '#8b5cf6',
     plazaChatLines: [
       'Şu an oynuyor: Kör Sayaç',
       'Sayaç kaybolunca içimden sayıyorum',
@@ -65,7 +65,7 @@ export const WIIU_APPS: WiiUAppMeta[] = [
     subtitle: 'Yörünge Senkronu · CountTo Arcade',
     kind: 'game',
     accentColor: '#f43f5e',
-    shirtColor: '#ef4444',
+    shirtColor: '#ec4899',
     plazaChatLines: [
       'Şu an oynuyor: Ritim Nabzı',
       'Halka çembere tam oturunca efsane his',
@@ -77,8 +77,8 @@ export const WIIU_APPS: WiiUAppMeta[] = [
     title: 'Zaman Matrisi',
     subtitle: 'Görsel Hafıza · CountTo Arcade',
     kind: 'game',
-    accentColor: '#06b6d4',
-    shirtColor: '#0ea5e9',
+    accentColor: '#00a2e8',
+    shirtColor: '#06b6d4',
     plazaChatLines: [
       'Şu an oynuyor: Zaman Matrisi',
       '8. diziyi hatasız geçtim!',
@@ -91,7 +91,7 @@ export const WIIU_APPS: WiiUAppMeta[] = [
     subtitle: 'Video İzle & Ara',
     kind: 'youtube',
     accentColor: '#dc2626',
-    shirtColor: '#dc2626',
+    shirtColor: '#ef4444',
     plazaChatLines: [
       'YouTube açtım, müzik dinliyorum',
       'Video izleyip menüye döneriz',
@@ -113,7 +113,7 @@ export const WIIU_APPS: WiiUAppMeta[] = [
   },
 ];
 
-// Only the 5 CountTo Arcade games + YouTube appear in the 5x3 menu grid (rest are clean blank slots)
+// Only the 5 CountTo Arcade games + YouTube appear in the 5x3 grid (rest are clean empty crystal slots)
 export const WIIU_GRID_APPS: WiiUAppMeta[] = WIIU_APPS.filter((a) => a.id !== 'browser');
 
 export const WIIU_BROWSER_APP: WiiUAppMeta = WIIU_APPS.find((a) => a.id === 'browser')!;
@@ -122,6 +122,10 @@ export function getWiiUAppById(id: WiiUAppId): WiiUAppMeta {
   return WIIU_APPS.find((a) => a.id === id) || WIIU_APPS[0];
 }
 
+/**
+ * Pure Crisp Wii U Inner Card Artwork:
+ * Authentic white-card icons with glossy Nintendo-style vector emblems (plus iconic crimson YouTube)
+ */
 export const WiiUAppGlyph: React.FC<{ id: WiiUAppId; className?: string }> = ({
   id,
   className = 'w-full h-full',
@@ -132,35 +136,33 @@ export const WiiUAppGlyph: React.FC<{ id: WiiUAppId; className?: string }> = ({
         <div
           className={`${className} relative flex items-center justify-center overflow-hidden`}
           style={{
-            background: 'linear-gradient(155deg, #10b981 0%, #059669 52%, #064e3b 100%)',
+            background: 'linear-gradient(180deg, #ffffff 0%, #f3f6f9 100%)',
           }}
         >
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'radial-gradient(circle at 30% 20%, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0) 60%)',
-            }}
-          />
-          <svg viewBox="0 0 80 80" className="w-[74%] h-[74%] drop-shadow-[0_3px_5px_rgba(0,0,0,0.3)]">
-            <rect x="34" y="8" width="12" height="7" rx="2.5" fill="#ffffff" />
-            <circle cx="40" cy="44" r="24" fill="#ffffff" />
-            <circle cx="40" cy="44" r="19.5" fill="#065f46" />
-            <circle cx="40" cy="44" r="17" fill="#047857" />
-            <path d="M40 44 L40 30" stroke="#a7f3d0" strokeWidth="3.5" strokeLinecap="round" />
-            <path d="M40 44 L51 50" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" />
-            <circle cx="40" cy="44" r="3.5" fill="#ffffff" />
-            <text
-              x="40"
-              y="60"
-              textAnchor="middle"
-              fill="#d1fae5"
-              fontSize="7.5"
-              fontWeight="800"
-              fontFamily="sans-serif"
-            >
-              MS
-            </text>
+          <svg viewBox="0 0 88 88" className="w-[78%] h-[78%]">
+            <defs>
+              <linearGradient id="wiiuPrecGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#34d399" />
+                <stop offset="55%" stopColor="#10b981" />
+                <stop offset="100%" stopColor="#059669" />
+              </linearGradient>
+              <filter id="wiiuEmblemShadow" x="-20%" y="-20%" width="140%" height="140%">
+                <feDropShadow dx="0" dy="2.5" stdDeviation="2" floodColor="#047857" floodOpacity="0.28" />
+              </filter>
+            </defs>
+            <g filter="url(#wiiuEmblemShadow)">
+              <rect x="37" y="9" width="14" height="7" rx="3" fill="url(#wiiuPrecGrad)" />
+              <rect x="41.5" y="15" width="5" height="4" fill="#059669" />
+              <path d="M62 21 L67 16" stroke="#10b981" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="44" cy="48" r="28" fill="url(#wiiuPrecGrad)" />
+              <circle cx="44" cy="48" r="22" fill="#ffffff" />
+              <circle cx="44" cy="48" r="18.5" fill="#ecfdf5" />
+              <path d="M44 33 V36 M44 60 V63 M29 48 H32 M56 48 H59" stroke="#10b981" strokeWidth="2.4" strokeLinecap="round" />
+              <path d="M44 48 L44 34.5" stroke="#059669" strokeWidth="3.8" strokeLinecap="round" />
+              <path d="M44 48 L54.5 54" stroke="#f59e0b" strokeWidth="3.2" strokeLinecap="round" />
+              <circle cx="44" cy="48" r="4" fill="#047857" />
+              <circle cx="44" cy="48" r="1.7" fill="#ffffff" />
+            </g>
           </svg>
         </div>
       );
@@ -170,46 +172,58 @@ export const WiiUAppGlyph: React.FC<{ id: WiiUAppId; className?: string }> = ({
         <div
           className={`${className} relative flex items-center justify-center overflow-hidden`}
           style={{
-            background: 'linear-gradient(155deg, #fde047 0%, #f59e0b 65%, #d97706 100%)',
+            background: 'linear-gradient(180deg, #ffffff 0%, #f5f7fa 100%)',
           }}
         >
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'radial-gradient(circle at 28% 18%, rgba(255,255,255,0.5) 0%, rgba(255,255,255,0) 58%)',
-            }}
-          />
-          <svg viewBox="0 0 80 80" className="w-[74%] h-[74%] drop-shadow-[0_4px_6px_rgba(0,0,0,0.22)]">
-            <rect
-              x="17"
-              y="18"
-              width="42"
-              height="44"
-              rx="6"
-              transform="rotate(-8 38 40)"
-              fill="#fef9c3"
-            />
-            <rect
-              x="22"
-              y="19"
-              width="42"
-              height="44"
-              rx="6"
-              transform="rotate(5 43 41)"
-              fill="#ffffff"
-            />
-            <rect
-              x="22"
-              y="19"
-              width="42"
-              height="10"
-              rx="3"
-              transform="rotate(5 43 41)"
-              fill="#f97316"
-            />
-            <path d="M29 39 H52 M28 47 H46" stroke="#92400e" strokeWidth="3.2" strokeLinecap="round" />
-            <polygon points="61,15 64,22 71,23 65,28 67,35 61,31 55,35 57,28 51,23 58,22" fill="#ef4444" stroke="#ffffff" strokeWidth="1.5" />
+          <svg viewBox="0 0 88 88" className="w-[78%] h-[78%]">
+            <defs>
+              <linearGradient id="wiiuNoteYellow" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#fde047" />
+                <stop offset="65%" stopColor="#f59e0b" />
+                <stop offset="100%" stopColor="#ea580c" />
+              </linearGradient>
+              <filter id="wiiuNoteShadow" x="-20%" y="-20%" width="140%" height="140%">
+                <feDropShadow dx="0" dy="2.5" stdDeviation="2" floodColor="#b45309" floodOpacity="0.26" />
+              </filter>
+            </defs>
+            <g filter="url(#wiiuNoteShadow)">
+              <rect
+                x="18"
+                y="19"
+                width="44"
+                height="48"
+                rx="8"
+                transform="rotate(-9 40 43)"
+                fill="#fef08a"
+              />
+              <rect
+                x="24"
+                y="21"
+                width="44"
+                height="48"
+                rx="8"
+                transform="rotate(5 46 45)"
+                fill="url(#wiiuNoteYellow)"
+              />
+              <rect
+                x="26"
+                y="22"
+                width="40"
+                height="10"
+                rx="3.5"
+                transform="rotate(5 46 45)"
+                fill="#ffffff"
+                fillOpacity="0.4"
+              />
+              <path d="M33 43 H56 M32 52 H49" stroke="#ffffff" strokeWidth="3.8" strokeLinecap="round" />
+              <polygon
+                points="66,15 69.5,23.5 78.5,24.5 71.5,30.5 73.5,39.5 66,34.8 58.5,39.5 60.5,30.5 53.5,24.5 62.5,23.5"
+                fill="#ef4444"
+                stroke="#ffffff"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+            </g>
           </svg>
         </div>
       );
@@ -219,25 +233,47 @@ export const WiiUAppGlyph: React.FC<{ id: WiiUAppId; className?: string }> = ({
         <div
           className={`${className} relative flex items-center justify-center overflow-hidden`}
           style={{
-            background: 'linear-gradient(155deg, #8b5cf6 0%, #5b21b6 62%, #2e1065 100%)',
+            background: 'linear-gradient(180deg, #ffffff 0%, #f4f6f9 100%)',
           }}
         >
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'radial-gradient(circle at 28% 20%, rgba(255,255,255,0.36) 0%, rgba(255,255,255,0) 60%)',
-            }}
-          />
-          <svg viewBox="0 0 80 80" className="w-[74%] h-[74%] drop-shadow-[0_4px_6px_rgba(0,0,0,0.35)]">
-            <circle cx="40" cy="40" r="23" fill="rgba(255,255,255,0.16)" stroke="#ffffff" strokeWidth="3.5" />
-            <path
-              d="M17 40 C24 27, 56 27, 63 40 C56 53, 24 53, 17 40 Z"
-              fill="#ffffff"
-            />
-            <circle cx="40" cy="40" r="8" fill="#4c1d95" />
-            <line x1="20" y1="60" x2="60" y2="20" stroke="#c4b5fd" strokeWidth="5" strokeLinecap="round" />
-            <line x1="20" y1="60" x2="60" y2="20" stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+          <svg viewBox="0 0 88 88" className="w-[78%] h-[78%]">
+            <defs>
+              <linearGradient id="wiiuBlindGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#a78bfa" />
+                <stop offset="55%" stopColor="#7c3aed" />
+                <stop offset="100%" stopColor="#5b21b6" />
+              </linearGradient>
+              <filter id="wiiuBlindShadow" x="-20%" y="-20%" width="140%" height="140%">
+                <feDropShadow dx="0" dy="2.5" stdDeviation="2" floodColor="#4c1d95" floodOpacity="0.28" />
+              </filter>
+            </defs>
+            <g filter="url(#wiiuBlindShadow)">
+              <circle cx="44" cy="44" r="28" fill="url(#wiiuBlindGrad)" />
+              <path
+                d="M19 44 C28 29, 60 29, 69 44 C60 59, 28 59, 19 44 Z"
+                fill="#ffffff"
+              />
+              <circle cx="44" cy="44" r="10.5" fill="#5b21b6" />
+              <circle cx="44" cy="44" r="4.5" fill="#ffffff" />
+              <line
+                x1="23"
+                y1="65"
+                x2="65"
+                y2="23"
+                stroke="#ffffff"
+                strokeWidth="7"
+                strokeLinecap="round"
+              />
+              <line
+                x1="23"
+                y1="65"
+                x2="65"
+                y2="23"
+                stroke="#6d28d9"
+                strokeWidth="3.6"
+                strokeLinecap="round"
+              />
+            </g>
           </svg>
         </div>
       );
@@ -247,21 +283,27 @@ export const WiiUAppGlyph: React.FC<{ id: WiiUAppId; className?: string }> = ({
         <div
           className={`${className} relative flex items-center justify-center overflow-hidden`}
           style={{
-            background: 'linear-gradient(155deg, #fb7185 0%, #e11d48 56%, #881337 100%)',
+            background: 'linear-gradient(180deg, #ffffff 0%, #f5f7fa 100%)',
           }}
         >
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'radial-gradient(circle at 28% 20%, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0) 60%)',
-            }}
-          />
-          <svg viewBox="0 0 80 80" className="w-[74%] h-[74%] drop-shadow-[0_3px_6px_rgba(0,0,0,0.32)]">
-            <circle cx="40" cy="40" r="25" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="3.2" strokeDasharray="6 4" />
-            <circle cx="40" cy="40" r="17" fill="none" stroke="#ffffff" strokeWidth="4.2" />
-            <circle cx="40" cy="40" r="8" fill="#ffffff" />
-            <circle cx="40" cy="40" r="3.5" fill="#e11d48" />
+          <svg viewBox="0 0 88 88" className="w-[78%] h-[78%]">
+            <defs>
+              <linearGradient id="wiiuPulseGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#fb7185" />
+                <stop offset="50%" stopColor="#f43f5e" />
+                <stop offset="100%" stopColor="#be123c" />
+              </linearGradient>
+              <filter id="wiiuPulseShadow" x="-20%" y="-20%" width="140%" height="140%">
+                <feDropShadow dx="0" dy="2.5" stdDeviation="2" floodColor="#be123c" floodOpacity="0.28" />
+              </filter>
+            </defs>
+            <g filter="url(#wiiuPulseShadow)">
+              <circle cx="44" cy="44" r="28" fill="none" stroke="#fda4af" strokeWidth="4.5" />
+              <circle cx="44" cy="44" r="20" fill="none" stroke="url(#wiiuPulseGrad)" strokeWidth="6.5" />
+              <circle cx="44" cy="44" r="10.5" fill="url(#wiiuPulseGrad)" />
+              <circle cx="44" cy="44" r="4" fill="#ffffff" />
+              <circle cx="67" cy="28" r="5" fill="#f43f5e" stroke="#ffffff" strokeWidth="2" />
+            </g>
           </svg>
         </div>
       );
@@ -271,54 +313,69 @@ export const WiiUAppGlyph: React.FC<{ id: WiiUAppId; className?: string }> = ({
         <div
           className={`${className} relative flex items-center justify-center overflow-hidden`}
           style={{
-            background: 'linear-gradient(155deg, #38bdf8 0%, #0284c7 58%, #0c4a6e 100%)',
+            background: 'linear-gradient(180deg, #ffffff 0%, #f3f7fb 100%)',
           }}
         >
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'radial-gradient(circle at 28% 20%, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0) 60%)',
-            }}
-          />
-          <svg viewBox="0 0 80 80" className="w-[72%] h-[72%] drop-shadow-[0_3px_6px_rgba(0,0,0,0.3)]">
-            {[0, 1, 2].map((row) =>
-              [0, 1, 2].map((col) => {
-                const active = (row === 0 && col === 1) || (row === 1 && col === 2) || (row === 2 && col === 0);
-                return (
-                  <rect
-                    key={`${row}-${col}`}
-                    x={14 + col * 18.5}
-                    y={14 + row * 18.5}
-                    width="15"
-                    height="15"
-                    rx="3.8"
-                    fill={active ? '#ffffff' : 'rgba(255,255,255,0.32)'}
-                  />
-                );
-              })
-            )}
+          <svg viewBox="0 0 88 88" className="w-[78%] h-[78%]">
+            <defs>
+              <linearGradient id="wiiuMemBlue" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#38bdf8" />
+                <stop offset="100%" stopColor="#0284c7" />
+              </linearGradient>
+              <filter id="wiiuMemShadow" x="-20%" y="-20%" width="140%" height="140%">
+                <feDropShadow dx="0" dy="2" stdDeviation="1.6" floodColor="#0369a1" floodOpacity="0.22" />
+              </filter>
+            </defs>
+            <g filter="url(#wiiuMemShadow)">
+              {[0, 1, 2].map((row) =>
+                [0, 1, 2].map((col) => {
+                  const isCyan =
+                    (row === 0 && col === 1) ||
+                    (row === 1 && col === 0) ||
+                    (row === 1 && col === 2) ||
+                    (row === 2 && col === 1);
+                  const isCenter = row === 1 && col === 1;
+                  return (
+                    <rect
+                      key={`${row}-${col}`}
+                      x={15 + col * 20}
+                      y={15 + row * 20}
+                      width="17"
+                      height="17"
+                      rx="4.2"
+                      fill={
+                        isCenter
+                          ? '#009fe3'
+                          : isCyan
+                            ? 'url(#wiiuMemBlue)'
+                            : '#dbeafe'
+                      }
+                    />
+                  );
+                })
+              )}
+            </g>
           </svg>
         </div>
       );
 
     case 'youtube':
-      // Classic Wii U crimson YouTube rounded square icon
+      // Classic crimson Wii U YouTube card
       return (
         <div
           className={`${className} relative flex flex-col items-center justify-center overflow-hidden`}
           style={{
-            background: 'linear-gradient(180deg, #df1e1e 0%, #ba1414 100%)',
+            background: 'linear-gradient(180deg, #dc2626 0%, #bd1414 100%)',
           }}
         >
           <div
-            className="absolute inset-x-0 top-0 h-[44%] pointer-events-none"
+            className="absolute inset-x-0 top-0 h-[46%] pointer-events-none"
             style={{
               background:
-                'linear-gradient(180deg, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0) 100%)',
+                'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 100%)',
             }}
           />
-          <div className="flex items-center justify-center gap-[3px] px-1 select-none">
+          <div className="relative z-10 flex items-center justify-center gap-[3px] px-1.5 select-none">
             <span
               className="text-white font-bold tracking-tight leading-none"
               style={{ fontSize: 'clamp(11px, 1.35vw, 17px)' }}
@@ -326,8 +383,8 @@ export const WiiUAppGlyph: React.FC<{ id: WiiUAppId; className?: string }> = ({
               You
             </span>
             <span
-              className="bg-white text-[#cc181e] font-extrabold tracking-tight leading-none px-1 py-[2px] rounded-[4px] shadow-xs"
-              style={{ fontSize: 'clamp(10px, 1.28vw, 16px)' }}
+              className="bg-white text-[#c4151a] font-extrabold tracking-tight leading-none px-1.5 py-[2.5px] rounded-[5px] shadow-[0_2px_4px_rgba(0,0,0,0.2)]"
+              style={{ fontSize: 'clamp(10px, 1.25vw, 16px)' }}
             >
               Tube
             </span>
@@ -336,26 +393,34 @@ export const WiiUAppGlyph: React.FC<{ id: WiiUAppId; className?: string }> = ({
       );
 
     case 'browser':
-      // Classic Wii U blue glossy globe browser icon
+      // Iconic Wii U glossy royal-blue globe on crisp white card
       return (
         <div
-          className={`${className} relative flex items-center justify-center overflow-hidden bg-white`}
+          className={`${className} relative flex items-center justify-center overflow-hidden`}
+          style={{
+            background: 'linear-gradient(180deg, #ffffff 0%, #f5f7fa 100%)',
+          }}
         >
-          <svg viewBox="0 0 80 80" className="w-[88%] h-[88%] drop-shadow-[0_2px_4px_rgba(29,78,216,0.35)]">
+          <svg viewBox="0 0 88 88" className="w-[82%] h-[82%]">
             <defs>
               <linearGradient id="wiiuGlobeGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#38bdf8" />
-                <stop offset="50%" stopColor="#1d4ed8" />
-                <stop offset="100%" stopColor="#1e3a8a" />
+                <stop offset="45%" stopColor="#2563eb" />
+                <stop offset="100%" stopColor="#1d4ed8" />
               </linearGradient>
+              <filter id="wiiuGlobeShadow" x="-20%" y="-20%" width="140%" height="140%">
+                <feDropShadow dx="0" dy="2.5" stdDeviation="2" floodColor="#1e3a8a" floodOpacity="0.32" />
+              </filter>
             </defs>
-            <circle cx="40" cy="40" r="32" fill="url(#wiiuGlobeGrad)" />
-            <ellipse cx="40" cy="40" rx="14.5" ry="31" fill="none" stroke="#ffffff" strokeWidth="3.2" />
-            <line x1="40" y1="8.5" x2="40" y2="71.5" stroke="#ffffff" strokeWidth="3.2" />
-            <line x1="9" y1="40" x2="71" y2="40" stroke="#ffffff" strokeWidth="3.2" />
-            <path d="M13.5 25.5 H66.5" stroke="#ffffff" strokeWidth="2.8" fill="none" />
-            <path d="M13.5 54.5 H66.5" stroke="#ffffff" strokeWidth="2.8" fill="none" />
-            <circle cx="40" cy="40" r="31.2" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="1.5" />
+            <g filter="url(#wiiuGlobeShadow)">
+              <circle cx="44" cy="44" r="33" fill="url(#wiiuGlobeGrad)" />
+              <ellipse cx="44" cy="44" rx="15" ry="32" fill="none" stroke="#ffffff" strokeWidth="3.5" />
+              <line x1="44" y1="11" x2="44" y2="77" stroke="#ffffff" strokeWidth="3.5" />
+              <line x1="11.5" y1="44" x2="76.5" y2="44" stroke="#ffffff" strokeWidth="3.5" />
+              <path d="M16 28.5 H72" stroke="#ffffff" strokeWidth="3.2" fill="none" />
+              <path d="M16 59.5 H72" stroke="#ffffff" strokeWidth="3.2" fill="none" />
+              <circle cx="44" cy="44" r="32.2" fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="1.8" />
+            </g>
           </svg>
         </div>
       );
@@ -363,28 +428,102 @@ export const WiiUAppGlyph: React.FC<{ id: WiiUAppId; className?: string }> = ({
 };
 
 /**
- * Molded translucent glass Wii U bezel frame wrapping an icon
+ * Standalone circular glossy Browser icon for the bottom dock (matching image_c4551469.png — NO outer circle box)
+ */
+export const WiiUDockGlobeIcon: React.FC<{ className?: string }> = ({
+  className = 'w-full h-full',
+}) => (
+  <svg viewBox="0 0 88 88" className={`${className} drop-shadow-[0_6px_12px_rgba(29,78,216,0.34)]`}>
+    <defs>
+      <linearGradient id="wiiuDockGlobe" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#4cc9ff" />
+        <stop offset="48%" stopColor="#1e64ff" />
+        <stop offset="100%" stopColor="#163fc2" />
+      </linearGradient>
+    </defs>
+    <circle cx="44" cy="44" r="39" fill="url(#wiiuDockGlobe)" />
+    {/* Top glassy sheen */}
+    <ellipse cx="44" cy="24" rx="26" ry="12" fill="rgba(255,255,255,0.22)" />
+    <ellipse cx="44" cy="44" rx="17.5" ry="37.5" fill="none" stroke="#ffffff" strokeWidth="4.2" />
+    <line x1="44" y1="6" x2="44" y2="82" stroke="#ffffff" strokeWidth="4.2" />
+    <line x1="6" y1="44" x2="82" y2="44" stroke="#ffffff" strokeWidth="4.2" />
+    <path d="M12 26 H76" stroke="#ffffff" strokeWidth="3.8" fill="none" />
+    <path d="M12 62 H76" stroke="#ffffff" strokeWidth="3.8" fill="none" />
+    <circle cx="44" cy="44" r="38.2" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="2.2" />
+  </svg>
+);
+
+/**
+ * True 3D Crystal-Glass Wii U Cube Bezel (matching image_1461b9c8.png & image_c4551469.png):
+ * Thick molded crystal walls with realistic refraction highlights, side-wall color bleed, and pure inner card.
  */
 export const WiiUGlassTile: React.FC<{
   app: WiiUAppMeta;
   sizeClass?: string;
   selected?: boolean;
-}> = ({ app, sizeClass = 'w-full h-full', selected = false }) => {
+  bottomLipText?: string;
+}> = ({ app, sizeClass = 'w-full h-full', selected = false, bottomLipText }) => {
   return (
     <div
-      className={`${sizeClass} relative rounded-[20px] sm:rounded-[24px] p-[5px] sm:p-[6px] transition-transform duration-150`}
+      className={`${sizeClass} relative rounded-[20px] sm:rounded-[25px] transition-all duration-150`}
       style={{
+        padding: selected ? '6px 6px 20px 6px' : '6px',
         background: selected
-          ? 'linear-gradient(180deg, #52d7ff 0%, #00a2e8 50%, #0077b6 100%)'
-          : 'linear-gradient(160deg, rgba(255,255,255,0.95) 0%, rgba(216,222,230,0.85) 52%, rgba(240,244,248,0.92) 100%)',
+          ? 'linear-gradient(180deg, #6ee2ff 0%, #1bb8f5 38%, #0095da 78%, #0074b8 100%)'
+          : `linear-gradient(155deg, rgba(255,255,255,0.96) 0%, rgba(226,232,240,0.88) 45%, rgba(196,205,217,0.82) 78%, rgba(241,245,249,0.95) 100%)`,
         boxShadow: selected
-          ? '0 10px 24px rgba(0, 162, 232, 0.42), inset 0 1.5px 2px rgba(255,255,255,0.85)'
-          : '0 8px 18px rgba(15, 23, 42, 0.14), 0 2px 4px rgba(15, 23, 42, 0.08), inset 0 1.5px 1.5px rgba(255,255,255,0.95), inset 0 -1.5px 2px rgba(148,163,184,0.35)',
+          ? '0 14px 30px rgba(0, 152, 224, 0.44), 0 4px 10px rgba(0, 95, 160, 0.25), inset 0 2px 3px rgba(255,255,255,0.92), inset 0 -2px 4px rgba(0, 68, 120, 0.35)'
+          : '0 10px 22px rgba(30, 41, 59, 0.16), 0 3px 6px rgba(30, 41, 59, 0.10), inset 0 2px 2px rgba(255,255,255,0.98), inset 0 -2.5px 4px rgba(100,116,139,0.38)',
       }}
     >
-      <div className="w-full h-full rounded-[15px] sm:rounded-[18px] overflow-hidden relative shadow-[inset_0_1px_2px_rgba(0,0,0,0.12)]">
+      {/* Subtle 3D curved glass side-wall refraction & accent reflection on left/right edges */}
+      {!selected && (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[1px] rounded-[19px] sm:rounded-[24px] opacity-40"
+            style={{
+              background: `linear-gradient(90deg, ${app.accentColor}26 0%, transparent 14%, transparent 86%, ${app.accentColor}26 100%)`,
+            }}
+          />
+          {/* Top-left bright crystal rim specular */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-[10%] top-[2px] h-[3px] rounded-full bg-white/90 blur-[0.3px]"
+          />
+        </>
+      )}
+
+      {/* Inner Crisp Card */}
+      <div
+        className="w-full h-full rounded-[14px] sm:rounded-[18px] overflow-hidden relative"
+        style={{
+          boxShadow: selected
+            ? 'inset 0 1px 3px rgba(0,0,0,0.18), 0 1px 2px rgba(255,255,255,0.55)'
+            : 'inset 0 1px 2px rgba(15,23,42,0.10), 0 0 0 1px rgba(255,255,255,0.7)',
+        }}
+      >
         <WiiUAppGlyph id={app.id} />
+
+        {/* Subtle curved glass sheen across upper quarter of inner card */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[32%]"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 100%)',
+          }}
+        />
       </div>
+
+      {/* Selected bottom cyan lip label ("Başlat") */}
+      {selected && bottomLipText && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-[2px] flex items-center justify-center">
+          <span className="text-[11px] sm:text-[13px] font-bold tracking-tight text-white drop-shadow-[0_1px_2px_rgba(0,70,120,0.65)] leading-none">
+            {bottomLipText}
+          </span>
+        </div>
+      )}
     </div>
   );
 };
