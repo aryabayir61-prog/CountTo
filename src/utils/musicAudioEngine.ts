@@ -63,6 +63,11 @@ const KNOWN_INVALID_YOUTUBE_IDS = new Set([
 
 // In-browser instant dictionary for popular artists & hits (0ms lookup, Turkish-normalized keys)
 const CLIENT_TRACK_CATALOG: Record<string, string> = {
+  // Ariana Grande - petal (CountTo Special Collector Vinyl)
+  'petal ariana grande': '4mQyEqbaUOU',
+  'ariana grande petal': '4mQyEqbaUOU',
+  'petal official audio ariana grande': '4mQyEqbaUOU',
+
   // Hileli - Manifest & Ajda Pekkan (Studio Audio matching LRC sync)
   'hileli manifest': 'xl9mZmjLor8',
   'manifest hileli': 'xl9mZmjLor8',

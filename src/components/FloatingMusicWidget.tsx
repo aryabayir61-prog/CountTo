@@ -33,6 +33,16 @@ import {
   recordImplicitSignal,
   getUserTasteMap 
 } from '../utils/musicRecommendationEngine';
+import {
+  PETAL_PRESSINGS,
+  PetalPressingId,
+  PetalVinylSide,
+  isPetalTrack,
+  loadPetalPressing,
+  loadPetalSide,
+} from '../utils/petalVinyl';
+import { PetalVinylDisc } from './vinyl/PetalVinylDisc';
+import { PetalSleeveArtwork } from './vinyl/PetalSleeveCard';
 
 interface FloatingMusicWidgetProps {
   themePrimary: string;
@@ -94,7 +104,27 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
   const [sleeveImgError, setSleeveImgError] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [activeSearchPool, setActiveSearchPool] = useState<SongTrack[] | null>(null);
+  const [petalPressing, setPetalPressing] = useState<PetalPressingId>(() => loadPetalPressing());
+  const [petalSide, setPetalSide] = useState<PetalVinylSide>(() => loadPetalSide());
   const isSeekingRef = useRef<boolean>(false);
+
+  // Sync special pressing / side selection between Fullscreen turntable and compact widget
+  useEffect(() => {
+    const onPressing = (e: Event) => {
+      const next = (e as CustomEvent<{ pressing: PetalPressingId }>).detail?.pressing;
+      if (next) setPetalPressing(next);
+    };
+    const onSide = (e: Event) => {
+      const next = (e as CustomEvent<{ side: PetalVinylSide }>).detail?.side;
+      if (next) setPetalSide(next);
+    };
+    window.addEventListener('countto-petal-pressing-change', onPressing);
+    window.addEventListener('countto-petal-side-change', onSide);
+    return () => {
+      window.removeEventListener('countto-petal-pressing-change', onPressing);
+      window.removeEventListener('countto-petal-side-change', onSide);
+    };
+  }, []);
 
   // Global 'G' Key Listener & 'Escape' for fullscreen exit
   useEffect(() => {
@@ -782,10 +812,19 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
                             transition={{ duration: 0.15 }}
                             className="flex items-baseline gap-1.5 min-w-0"
                           >
-                            <h4 className="text-white text-[13px] font-bold tracking-tight truncate leading-tight">
+                            <h4
+                              className={`text-white tracking-tight truncate leading-tight ${
+                                isPetalTrack(activeTrack) ? 'text-[17px] italic font-medium' : 'text-[13px] font-bold'
+                              }`}
+                              style={
+                                isPetalTrack(activeTrack)
+                                  ? { fontFamily: "'Cormorant Garamond', Georgia, serif" }
+                                  : undefined
+                              }
+                            >
                               {activeTrack.name}
                             </h4>
-                            <span className="text-white/50 text-[11px] font-medium truncate shrink-0 max-w-[110px]">
+                            <span className="text-white/50 text-[11px] font-medium truncate shrink-0 max-w-[130px]">
                               · {activeTrack.artist}
                             </span>
                           </motion.div>
@@ -844,7 +883,9 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
                         title="Şarkı Listesini Aç"
                         className="group relative z-20 -mr-14 sm:-mr-16 w-[142px] h-[142px] sm:w-[150px] sm:h-[150px] rounded-md overflow-hidden shadow-[10px_14px_28px_rgba(0,0,0,0.85)] border border-white/20 bg-neutral-900 cursor-pointer transition-transform duration-300 hover:-translate-x-1.5 active:scale-[0.98]"
                       >
-                        {!sleeveImgError && activeTrack.albumCover ? (
+                        {isPetalTrack(activeTrack) ? (
+                          <PetalSleeveArtwork pressing={petalPressing} compact />
+                        ) : !sleeveImgError && activeTrack.albumCover ? (
                           <img
                             src={activeTrack.albumCover}
                             alt={activeTrack.name}
@@ -884,45 +925,57 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
                         title={isPlaying ? 'Plağı Durdur' : 'Plağı Çal'}
                         className="relative z-10 w-[146px] h-[146px] sm:w-[154px] sm:h-[154px] rounded-full cursor-pointer shadow-[0_12px_32px_rgba(0,0,0,0.9)] shrink-0"
                       >
-                        {/* Rotating Disc Layer (Preserves angle smoothly when paused) */}
-                        <div
-                          className="w-full h-full rounded-full animate-vinyl-spin flex items-center justify-center relative border border-white/10"
-                          style={{
-                            animationPlayState: isPlaying ? 'running' : 'paused',
-                            background:
-                              'repeating-radial-gradient(circle at center, #0c0c0e 0px, #0c0c0e 1.5px, #19191e 2.2px, #0a0a0c 3.2px)',
-                          }}
-                        >
-                          {/* Subtle inner run-out groove ring */}
-                          <div className="w-[74px] h-[74px] rounded-full border border-white/10 flex items-center justify-center bg-[#0a0a0c]">
-                            {/* Center Paper Label (MD Vinyl Typography around center spindle) */}
+                        {isPetalTrack(activeTrack) ? (
+                          <PetalVinylDisc
+                            pressing={petalPressing}
+                            side={petalSide}
+                            compact
+                            useCssSpin
+                            isPlaying={isPlaying}
+                          />
+                        ) : (
+                          <>
+                            {/* Rotating Disc Layer (Preserves angle smoothly when paused) */}
                             <div
-                              key={`label-${activeTrack.id}`}
-                              className="w-[64px] h-[64px] rounded-full flex flex-col items-center justify-between py-2.5 px-1.5 text-center border border-white/25 shadow-inner relative overflow-hidden"
+                              className="w-full h-full rounded-full animate-vinyl-spin flex items-center justify-center relative border border-white/10"
                               style={{
-                                background: `radial-gradient(circle at 35% 30%, #27272e 0%, #15151a 70%, ${activeColors[0]}33 100%)`,
+                                animationPlayState: isPlaying ? 'running' : 'paused',
+                                background:
+                                  'repeating-radial-gradient(circle at center, #0c0c0e 0px, #0c0c0e 1.5px, #19191e 2.2px, #0a0a0c 3.2px)',
                               }}
                             >
-                              <span className="text-[7px] font-extrabold text-white leading-tight truncate max-w-[48px] tracking-tight">
-                                {activeTrack.name}
-                              </span>
-                              <span className="text-[6px] font-medium text-white/65 truncate max-w-[46px]">
-                                {activeTrack.artist}
-                              </span>
-                              {/* Center Metallic Spindle Hole */}
-                              <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-gradient-to-br from-neutral-200 to-neutral-500 border border-neutral-800 shadow-inner" />
+                              {/* Subtle inner run-out groove ring */}
+                              <div className="w-[74px] h-[74px] rounded-full border border-white/10 flex items-center justify-center bg-[#0a0a0c]">
+                                {/* Center Paper Label (MD Vinyl Typography around center spindle) */}
+                                <div
+                                  key={`label-${activeTrack.id}`}
+                                  className="w-[64px] h-[64px] rounded-full flex flex-col items-center justify-between py-2.5 px-1.5 text-center border border-white/25 shadow-inner relative overflow-hidden"
+                                  style={{
+                                    background: `radial-gradient(circle at 35% 30%, #27272e 0%, #15151a 70%, ${activeColors[0]}33 100%)`,
+                                  }}
+                                >
+                                  <span className="text-[7px] font-extrabold text-white leading-tight truncate max-w-[48px] tracking-tight">
+                                    {activeTrack.name}
+                                  </span>
+                                  <span className="text-[6px] font-medium text-white/65 truncate max-w-[46px]">
+                                    {activeTrack.artist}
+                                  </span>
+                                  {/* Center Metallic Spindle Hole */}
+                                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-gradient-to-br from-neutral-200 to-neutral-500 border border-neutral-800 shadow-inner" />
+                                </div>
+                              </div>
                             </div>
-                          </div>
-                        </div>
 
-                        {/* Fixed Specular Vinyl Light Sheen (Stays stationary while record spins underneath!) */}
-                        <div
-                          className="absolute inset-0 rounded-full pointer-events-none"
-                          style={{
-                            background:
-                              'conic-gradient(from 35deg, transparent 0deg, rgba(255,255,255,0.14) 22deg, transparent 52deg, transparent 180deg, rgba(255,255,255,0.11) 202deg, transparent 235deg, transparent 360deg)',
-                          }}
-                        />
+                            {/* Fixed Specular Vinyl Light Sheen (Stays stationary while record spins underneath!) */}
+                            <div
+                              className="absolute inset-0 rounded-full pointer-events-none"
+                              style={{
+                                background:
+                                  'conic-gradient(from 35deg, transparent 0deg, rgba(255,255,255,0.14) 22deg, transparent 52deg, transparent 180deg, rgba(255,255,255,0.11) 202deg, transparent 235deg, transparent 360deg)',
+                              }}
+                            />
+                          </>
+                        )}
                       </div>
 
                       {/* 3. Far Right: Mechanical Brushed Metallic Tonearm (İğne Kolu) */}
@@ -948,8 +1001,15 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
                         >
                           {/* Arm counterweight top */}
                           <div className="w-2.5 h-3 -ml-[3px] -mt-3 rounded-sm bg-zinc-800 border border-white/15" />
-                          {/* Brushed aluminum arm shaft */}
-                          <div className="w-[3px] h-[94px] mx-auto bg-gradient-to-r from-zinc-400 via-white to-zinc-500 rounded-full shadow-md" />
+                          {/* Brushed aluminum / champagne pearl arm shaft */}
+                          <div
+                            className="w-[3px] h-[94px] mx-auto rounded-full shadow-md"
+                            style={{
+                              background: isPetalTrack(activeTrack)
+                                ? PETAL_PRESSINGS[petalPressing].tonearmGradient
+                                : 'linear-gradient(90deg, #a1a1aa, #ffffff, #71717a)',
+                            }}
+                          />
                           {/* Angled Headshell Cartridge */}
                           <div
                             className="w-3 h-5 -ml-[4px] -mt-0.5 rounded-xs bg-zinc-900 border border-white/25 shadow-lg"
@@ -957,7 +1017,13 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
                           >
                             <div
                               className="w-1 h-1 rounded-full mx-auto mt-3.5"
-                              style={{ backgroundColor: isPlaying ? activeColors[0] : '#71717a' }}
+                              style={{
+                                backgroundColor: isPlaying
+                                  ? isPetalTrack(activeTrack)
+                                    ? PETAL_PRESSINGS[petalPressing].stylusGlow
+                                    : activeColors[0]
+                                  : '#71717a',
+                              }}
                             />
                           </div>
                         </div>
@@ -1154,8 +1220,26 @@ export const FloatingMusicWidget: React.FC<FloatingMusicWidgetProps> = ({
                           })()
                         )
                       ) : (
-                        /* Algorithmic Mode: Top 5 Personalized + Divider + Co-Listening */
+                        /* Algorithmic Mode: Featured Special Vinyl + Top 5 Personalized + Divider + Co-Listening */
                         <>
+                          {PRESET_SONGS[0] && isPetalTrack(PRESET_SONGS[0]) && (
+                            <>
+                              <div className="flex items-center justify-between px-1 py-0.5">
+                                <span
+                                  className="text-[12px] italic text-white/85"
+                                  style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+                                >
+                                  CountTo Özel Plak
+                                </span>
+                                <span className="text-[10px] font-mono text-white/40">
+                                  CT-LP-008
+                                </span>
+                              </div>
+                              {renderSongRow(PRESET_SONGS[0], PRESET_SONGS)}
+                              <div className="my-2 border-t border-white/10 mx-1" />
+                            </>
+                          )}
+
                           {/* 1. Header: Zevkine Göre Öneriler (Tam 5 Şarkı) */}
                           <div className="flex items-center justify-between px-1 py-0.5">
                             <span className="text-[11px] font-semibold text-white/75 flex items-center gap-1.5">

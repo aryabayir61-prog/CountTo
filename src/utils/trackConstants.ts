@@ -1,3 +1,5 @@
+import petalSleeveArt from '../assets/images/petal_vinyl_sleeve_1798267326754.jpg';
+
 export interface SongTrack {
   id: string;
   name: string;
@@ -10,6 +12,15 @@ export interface SongTrack {
 }
 
 export const PRESET_SONGS: SongTrack[] = [
+  {
+    id: 'ariana-grande-petal',
+    name: 'petal',
+    artist: 'Ariana Grande',
+    albumCover: petalSleeveArt,
+    colors: ['#d8cfd6', '#5a525c'],
+    youtubeId: '4mQyEqbaUOU',
+    durationSec: 184,
+  },
   {
     id: 'hileli-manifest-ajda',
     name: 'Hileli',

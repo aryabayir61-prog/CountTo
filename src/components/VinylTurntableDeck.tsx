@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { SongTrack } from '../utils/musicAudioEngine';
+import { PETAL_PRESSINGS, isPetalTrack, loadPetalPressing, loadPetalSide } from '../utils/petalVinyl';
+import { PetalVinylDisc } from './vinyl/PetalVinylDisc';
+import { PetalSleeveArtwork } from './vinyl/PetalSleeveCard';
 
 interface VinylTurntableDeckProps {
   track: SongTrack;
@@ -25,6 +28,27 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
   const lastFrameRef = useRef<number>(0);
   const isPlayingRef = useRef<boolean>(isPlaying);
   const [needleHovered, setNeedleHovered] = useState(false);
+  const [petalPressing, setPetalPressing] = useState(() => loadPetalPressing());
+  const [petalSide, setPetalSide] = useState(() => loadPetalSide());
+  const isPetalSpecial = isPetalTrack(track);
+  const petalCfg = PETAL_PRESSINGS[petalPressing];
+
+  useEffect(() => {
+    const onPressing = (e: Event) => {
+      const next = (e as CustomEvent<{ pressing: typeof petalPressing }>).detail?.pressing;
+      if (next) setPetalPressing(next);
+    };
+    const onSide = (e: Event) => {
+      const next = (e as CustomEvent<{ side: typeof petalSide }>).detail?.side;
+      if (next) setPetalSide(next);
+    };
+    window.addEventListener('countto-petal-pressing-change', onPressing);
+    window.addEventListener('countto-petal-side-change', onSide);
+    return () => {
+      window.removeEventListener('countto-petal-pressing-change', onPressing);
+      window.removeEventListener('countto-petal-side-change', onSide);
+    };
+  }, []);
 
   isPlayingRef.current = isPlaying;
 
@@ -85,12 +109,16 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
                 '0 18px 34px -8px rgba(0,0,0,0.82), 4px 0 14px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.22)',
             }}
           >
-            <img
-              src={track.albumCover}
-              alt={track.name}
-              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-              loading="eager"
-            />
+            {isPetalSpecial ? (
+              <PetalSleeveArtwork pressing={petalPressing} compact />
+            ) : (
+              <img
+                src={track.albumCover}
+                alt={track.name}
+                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                loading="eager"
+              />
+            )}
             {/* Cardboard spine crease & glossy sleeve wrap sheen */}
             <div className="absolute inset-y-0 left-0 w-[5px] bg-gradient-to-r from-white/25 via-black/15 to-transparent pointer-events-none" />
             <div className="absolute inset-0 bg-gradient-to-br from-white/14 via-transparent to-black/25 pointer-events-none" />
@@ -105,72 +133,85 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
           <div className="absolute inset-[-4px] rounded-full bg-black/50 border border-white/[0.06] shadow-[inset_0_4px_14px_rgba(0,0,0,0.9)] pointer-events-none" />
 
           {/* Clickable Vinyl Record */}
-          <div
-            onClick={(e) => {
-              e.stopPropagation();
-              onTogglePlayPause();
-            }}
-            className="relative w-full h-full rounded-full cursor-pointer overflow-hidden shadow-[0_14px_32px_rgba(0,0,0,0.85)]"
-            style={{
-              background: '#0a0a0c',
-            }}
-          >
-            {/* Rotating Grooves + Center Paper Label */}
-            <div
-              ref={discRef}
-              className="w-full h-full rounded-full relative will-change-transform flex items-center justify-center"
-              style={{
-                background:
-                  'repeating-radial-gradient(circle at center, #0c0c0f 0px, #0c0c0f 1.5px, #16161b 2.2px, #0a0a0d 3px)',
-              }}
-            >
-              {/* Outer bevel edge */}
-              <div className="absolute inset-0 rounded-full border border-white/15 pointer-events-none" />
-
-              {/* Subtle run-out dead wax boundary ring */}
-              <div
-                className="absolute rounded-full border border-white/[0.08] pointer-events-none"
-                style={{ inset: '24%' }}
-              />
-
-              {/* Circular Center Paper Label (rotates with vinyl, MD Vinyl style) */}
-              <div
-                className="relative w-[70px] h-[70px] sm:w-[78px] sm:h-[78px] rounded-full flex flex-col items-center justify-center text-center px-2 shadow-[inset_0_0_8px_rgba(0,0,0,0.45),0_0_0_2px_rgba(0,0,0,0.9)]"
-                style={{
-                  background: 'radial-gradient(circle at 38% 32%, #2d2d33 0%, #1c1c21 75%, #151519 100%)',
-                }}
-              >
-                {/* Thin inner paper ring */}
-                <div className="absolute inset-[3.5px] rounded-full border border-white/25 pointer-events-none" />
-
-                {/* Track Title (top half of label) */}
-                <span className="text-[8.5px] sm:text-[9.5px] font-bold tracking-tight text-zinc-100 leading-tight line-clamp-1 max-w-[56px] -mt-1 mb-2.5">
-                  {track.name}
-                </span>
-
-                {/* Artist Name (bottom half of label) */}
-                <span className="text-[7px] sm:text-[7.5px] font-medium text-zinc-400 leading-tight line-clamp-1 max-w-[52px] mt-1.5">
-                  {track.artist}
-                </span>
-
-                {/* Micro catalog barcode mark */}
-                <div className="absolute bottom-[6px] w-3.5 h-[2px] rounded-full bg-white/30" />
-
-                {/* Brushed Steel Center Spindle Pin */}
-                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-gradient-to-br from-zinc-200 via-zinc-400 to-zinc-700 border border-black/80 shadow-[0_1px_3px_rgba(0,0,0,0.9)]" />
-              </div>
-            </div>
-
-            {/* Stationary Overhead Room Light Specular Reflections (stationary while grooves spin underneath!) */}
-            <div
-              className="absolute inset-0 rounded-full pointer-events-none opacity-45 mix-blend-screen"
-              style={{
-                background:
-                  'conic-gradient(from 25deg at 50% 50%, transparent 0deg, rgba(255,255,255,0.22) 28deg, rgba(255,255,255,0.04) 54deg, transparent 90deg, transparent 180deg, rgba(255,255,255,0.18) 208deg, rgba(255,255,255,0.03) 235deg, transparent 270deg)',
+          {isPetalSpecial ? (
+            <PetalVinylDisc
+              pressing={petalPressing}
+              side={petalSide}
+              compact
+              discRef={discRef}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePlayPause();
               }}
             />
-            <div className="absolute inset-0 rounded-full ring-1 ring-inset ring-white/10 pointer-events-none" />
-          </div>
+          ) : (
+            <div
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePlayPause();
+              }}
+              className="relative w-full h-full rounded-full cursor-pointer overflow-hidden shadow-[0_14px_32px_rgba(0,0,0,0.85)]"
+              style={{
+                background: '#0a0a0c',
+              }}
+            >
+              {/* Rotating Grooves + Center Paper Label */}
+              <div
+                ref={discRef}
+                className="w-full h-full rounded-full relative will-change-transform flex items-center justify-center"
+                style={{
+                  background:
+                    'repeating-radial-gradient(circle at center, #0c0c0f 0px, #0c0c0f 1.5px, #16161b 2.2px, #0a0a0d 3px)',
+                }}
+              >
+                {/* Outer bevel edge */}
+                <div className="absolute inset-0 rounded-full border border-white/15 pointer-events-none" />
+
+                {/* Subtle run-out dead wax boundary ring */}
+                <div
+                  className="absolute rounded-full border border-white/[0.08] pointer-events-none"
+                  style={{ inset: '24%' }}
+                />
+
+                {/* Circular Center Paper Label (rotates with vinyl, MD Vinyl style) */}
+                <div
+                  className="relative w-[70px] h-[70px] sm:w-[78px] sm:h-[78px] rounded-full flex flex-col items-center justify-center text-center px-2 shadow-[inset_0_0_8px_rgba(0,0,0,0.45),0_0_0_2px_rgba(0,0,0,0.9)]"
+                  style={{
+                    background: 'radial-gradient(circle at 38% 32%, #2d2d33 0%, #1c1c21 75%, #151519 100%)',
+                  }}
+                >
+                  {/* Thin inner paper ring */}
+                  <div className="absolute inset-[3.5px] rounded-full border border-white/25 pointer-events-none" />
+
+                  {/* Track Title (top half of label) */}
+                  <span className="text-[8.5px] sm:text-[9.5px] font-bold tracking-tight text-zinc-100 leading-tight line-clamp-1 max-w-[56px] -mt-1 mb-2.5">
+                    {track.name}
+                  </span>
+
+                  {/* Artist Name (bottom half of label) */}
+                  <span className="text-[7px] sm:text-[7.5px] font-medium text-zinc-400 leading-tight line-clamp-1 max-w-[52px] mt-1.5">
+                    {track.artist}
+                  </span>
+
+                  {/* Micro catalog barcode mark */}
+                  <div className="absolute bottom-[6px] w-3.5 h-[2px] rounded-full bg-white/30" />
+
+                  {/* Brushed Steel Center Spindle Pin */}
+                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-gradient-to-br from-zinc-200 via-zinc-400 to-zinc-700 border border-black/80 shadow-[0_1px_3px_rgba(0,0,0,0.9)]" />
+                </div>
+              </div>
+
+              {/* Stationary Overhead Room Light Specular Reflections (stationary while grooves spin underneath!) */}
+              <div
+                className="absolute inset-0 rounded-full pointer-events-none opacity-45 mix-blend-screen"
+                style={{
+                  background:
+                    'conic-gradient(from 25deg at 50% 50%, transparent 0deg, rgba(255,255,255,0.22) 28deg, rgba(255,255,255,0.04) 54deg, transparent 90deg, transparent 180deg, rgba(255,255,255,0.18) 208deg, rgba(255,255,255,0.03) 235deg, transparent 270deg)',
+                }}
+              />
+              <div className="absolute inset-0 rounded-full ring-1 ring-inset ring-white/10 pointer-events-none" />
+            </div>
+          )}
         </div>
 
         {/* ================= FAR RIGHT: ARTICULATED METALLIC TONEARM ================= */}
@@ -217,11 +258,13 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
               <div className="w-2 h-2 rounded-full bg-zinc-950 border border-white/20" />
             </div>
 
-            {/* Brushed Aluminum Arm Tube */}
+            {/* Brushed Aluminum / Champagne Pearl Arm Tube */}
             <div
               className="absolute top-[33px] left-[25.5px] w-[5px] h-[94px] sm:h-[104px] rounded-full shadow-[2px_4px_8px_rgba(0,0,0,0.75)]"
               style={{
-                background: 'linear-gradient(90deg, #9ca3af 0%, #f4f4f5 45%, #71717a 100%)',
+                background: isPetalSpecial
+                  ? petalCfg.tonearmGradient
+                  : 'linear-gradient(90deg, #9ca3af 0%, #f4f4f5 45%, #71717a 100%)',
               }}
             />
 
@@ -234,9 +277,15 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
               <div className="absolute -right-[5px] top-[5px] w-[6px] h-[2px] rounded-full bg-zinc-400" />
               {/* Tiny stylus jewel glow when playing */}
               <div
-                className={`absolute bottom-[2px] left-1/2 -translate-x-1/2 w-[3px] h-[3px] rounded-full transition-colors duration-300 ${
-                  isPlaying ? 'bg-white shadow-[0_0_6px_rgba(255,255,255,0.9)]' : 'bg-zinc-600'
-                }`}
+                className="absolute bottom-[2px] left-1/2 -translate-x-1/2 w-[3px] h-[3px] rounded-full transition-colors duration-300"
+                style={
+                  isPlaying
+                    ? {
+                        backgroundColor: isPetalSpecial ? petalCfg.stylusGlow : '#ffffff',
+                        boxShadow: `0 0 6px ${isPetalSpecial ? petalCfg.stylusGlow : 'rgba(255,255,255,0.9)'}`,
+                      }
+                    : { backgroundColor: '#52525b' }
+                }
               />
             </div>
           </motion.div>
