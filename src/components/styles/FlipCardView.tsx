@@ -42,6 +42,8 @@ const SingleDigitCard: React.FC<SingleDigitCardProps> = ({ value, label, theme }
     <div className="flex flex-col items-center group">
       {/* 3D Flip Card Container */}
       <div 
+        data-snow-surface="true"
+        data-snow-radius="16"
         className="relative w-20 h-28 sm:w-28 sm:h-36 md:w-36 md:h-44 rounded-2xl perspective-1000 select-none shadow-2xl transition-transform duration-300 group-hover:scale-[1.02]"
         style={{
           boxShadow: `0 20px 40px -15px ${theme.glow}`,

@@ -264,18 +264,8 @@ export const WiiUAudioPlayer: React.FC<WiiUAudioPlayerProps> = ({ mode, isMuted 
       }
     };
 
-    const handlePanicStop = () => {
-      try {
-        playerRef.current?.mute?.();
-        playerRef.current?.pauseVideo?.();
-      } catch {
-        // Ignore
-      }
-    };
-
     window.addEventListener('pointerdown', handleUserUnlock, true);
     window.addEventListener('keydown', handleUserUnlock, true);
-    window.addEventListener('countto-panic-trigger', handlePanicStop);
 
     return () => {
       isDisposed = true;
@@ -283,7 +273,6 @@ export const WiiUAudioPlayer: React.FC<WiiUAudioPlayerProps> = ({ mode, isMuted 
       if (watchdogTimer) window.clearInterval(watchdogTimer);
       window.removeEventListener('pointerdown', handleUserUnlock, true);
       window.removeEventListener('keydown', handleUserUnlock, true);
-      window.removeEventListener('countto-panic-trigger', handlePanicStop);
       readyRef.current = false;
       try {
         playerRef.current?.stopVideo?.();

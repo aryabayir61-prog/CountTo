@@ -36,6 +36,8 @@ const CircularProgress: React.FC<CircularProgressProps> = ({
   return (
     <div className="flex flex-col items-center group">
       <div 
+        data-snow-surface="true"
+        data-snow-shape="circle"
         className="relative w-28 h-28 sm:w-36 sm:h-36 md:w-44 md:h-44 flex items-center justify-center rounded-full backdrop-blur-md bg-white/[0.02] border border-white/[0.06] transition-transform duration-300 group-hover:scale-105"
         style={{
           boxShadow: `0 10px 30px -10px ${theme.glow}`,

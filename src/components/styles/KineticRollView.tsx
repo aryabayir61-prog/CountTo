@@ -22,6 +22,8 @@ const KineticDigitBox: React.FC<KineticDigitBoxProps> = ({ value, label, theme }
     <div className="flex flex-col items-center">
       {/* Sleek Frosted Glass Container */}
       <div 
+        data-snow-surface="true"
+        data-snow-radius="16"
         className="relative w-20 h-24 sm:w-28 sm:h-32 md:w-36 md:h-40 rounded-2xl overflow-hidden flex items-center justify-center border border-white/10 backdrop-blur-xl shadow-xl"
         style={{
           backgroundColor: theme.cardBg,

@@ -106,6 +106,8 @@ export const CountToRollView: React.FC<CountToRollViewProps> = ({
 
   return (
     <div 
+      data-snow-surface="true"
+      data-snow-radius="24"
       className={`relative p-2.5 sm:p-4 rounded-3xl border border-white/10 backdrop-blur-2xl flex select-none shadow-2xl transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         isVertical
           ? 'flex-col items-center gap-2.5 sm:gap-3.5'

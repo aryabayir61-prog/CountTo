@@ -172,6 +172,7 @@ export function useMultitaskingSwipe({
     const handleTouchMove = (e: TouchEvent) => {
       const st = touchStateRef.current;
       if (!st.active || st.blocked || disabledRef.current || e.touches.length === 0) return;
+      if (typeof document !== 'undefined' && document.body?.dataset.snowDragging === 'true') return;
 
       const centroid = getTouchCentroid(e.touches);
       const dx = centroid.x - st.startX;

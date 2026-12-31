@@ -34,6 +34,8 @@ export const MonolithView: React.FC<MonolithViewProps> = ({
     return (
       <div className="flex flex-col items-center">
         <div
+          data-snow-surface="true"
+          data-snow-radius="24"
           className={`rounded-3xl border border-white/10 backdrop-blur-2xl flex flex-col items-center justify-center shadow-2xl relative overflow-hidden ${
             isVertical
               ? 'px-8 py-8 sm:px-12 sm:py-10'
@@ -91,6 +93,8 @@ export const MonolithView: React.FC<MonolithViewProps> = ({
       className="flex flex-col items-center"
     >
       <div 
+        data-snow-surface="true"
+        data-snow-radius="24"
         className={`rounded-3xl border border-white/10 backdrop-blur-2xl flex flex-col items-center justify-center shadow-2xl relative overflow-hidden transition-all duration-500 ${
           isVertical 
             ? 'px-8 py-8 sm:px-12 sm:py-10' 

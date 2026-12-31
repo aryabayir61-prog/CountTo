@@ -732,6 +732,7 @@ export const FullscreenTurntableModal: React.FC<FullscreenTurntableModalProps> =
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+          data-snow-ignore="true"
           className={`${embedded ? 'absolute inset-0 z-30' : 'fixed inset-0 z-[120]'} bg-[#141417] text-white flex flex-col justify-between overflow-hidden select-none`}
         >
           {/* Matte Studio Turntable Surface & Restrained Album Tint */}
